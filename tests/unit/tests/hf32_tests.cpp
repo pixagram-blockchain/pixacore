@@ -9,9 +9,11 @@
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
 #include <hive/chain/detail/state/comment_object_multiindex.hpp>
 #include <hive/chain/detail/state/nft_object_multiindex.hpp>
+#include <hive/chain/detail/state/reward_fund_object_multiindex.hpp>
 #include <hive/chain/detail/state/witness_objects_multiindex.hpp>
 #include <hive/chain/rc/resource_count.hpp>
 #include <hive/chain/rc/resource_sizes.hpp>
+#include <hive/chain/util/reward.hpp>
 #include <hive/plugins/account_history_rocksdb/account_history_rocksdb_objects_multiindex.hpp>
 #include <hive/protocol/forward_impacted.hpp>
 
@@ -1080,6 +1082,89 @@ BOOST_AUTO_TEST_CASE( resource_credits )
   BOOST_REQUIRE_EQUAL( sizes.vesting_delegation_expiration_hourly_size * 5 * 24, sizes.vesting_delegation_expiration_object_size );
   BOOST_REQUIRE_EQUAL( seven_days[ resource_state_bytes ] - five_days[ resource_state_bytes ],
     sizes.vesting_delegation_expiration_hourly_size * 2 * 24 );
+} FC_LOG_AND_RETHROW() }
+
+BOOST_AUTO_TEST_CASE( reward_curve )
+{ try {
+  BOOST_TEST_MESSAGE( "Testing: the author reward curve of hardfork 32, sqrt( r ) * ( 1 + ( r / c )^3 )" );
+  const fc::uint128_t c = PIXA_HF32_CONTENT_CONSTANT;
+  auto claim = [&]( uint64_t rshares ) { return util::evaluate_reward_curve( rshares, root_cubic, c ); };
+
+  BOOST_TEST_MESSAGE( "--- the values, counted in thousandths of the square root" );
+  BOOST_REQUIRE( claim( 0 ) == 0 );
+  BOOST_REQUIRE( claim( 50'000 ) == 223'606 );                 // the smallest vote that counts
+  BOOST_REQUIRE( claim( 1'000'000 ) == 1'000'000 );            // far below the knee: the square root alone
+  BOOST_REQUIRE( claim( 1'800'000'000ull ) == 84'852'812 );    // at the knee: twice the square root
+  BOOST_REQUIRE( claim( 7'200'000'000ull ) == 5'515'432'845ull ); // four knees: 65 times the square root
+  BOOST_REQUIRE( claim( 10'000'000'000'000ull ) == fc::to_uint128( 29, 7'273'101'563'802'016'049ull ) );
+  // more rshares than all stake can cast: capped, never wrapped
+  BOOST_REQUIRE( claim( uint64_t( std::numeric_limits< int64_t >::max() ) ) ==
+    fc::to_uint128( std::numeric_limits< uint64_t >::max(), std::numeric_limits< uint64_t >::max() ) );
+  // a constant of zero leaves the square root, it does not divide by zero
+  BOOST_REQUIRE( util::evaluate_reward_curve( 1'000'000, root_cubic, 0 ) == 1'000'000 );
+
+  BOOST_TEST_MESSAGE( "--- below the knee two posts claim more apart than together, above it less" );
+  BOOST_REQUIRE( 2 * claim( 20'000'000 ) > claim( 40'000'000 ) );
+  BOOST_REQUIRE( 2 * claim( 3'600'000'000ull ) < claim( 7'200'000'000ull ) );
+  for( uint64_t r = 50'000; r < 100'000'000'000ull; r += r / 7 )
+    BOOST_REQUIRE( claim( r ) < claim( r + r / 7 ) );
+
+  BOOST_TEST_MESSAGE( "--- before the hardfork: convergent_linear with a constant of 2,500" );
+  ACTORS( PIXA_asset( 1'000'000 ), (alice)(bob) );
+  generate_block();
+  vest( "alice", PIXA_asset( 1'000'000 ) );
+  post_comment( "bob", "art", "title", "body", "pixelart", bob_post_key );
+  generate_block();
+  vote( "bob", "art", "alice", HIVE_100_PERCENT, alice_post_key );
+  generate_block();
+
+  const reward_fund_object& fund = db->get_reward_fund();
+  BOOST_REQUIRE( fund.get_author_reward_curve() == convergent_linear );
+  BOOST_REQUIRE( fund.get_curation_reward_curve() == convergent_square_root );
+  BOOST_REQUIRE( fund.get_content_constant() == HIVE_CONTENT_CONSTANT_HF21 );
+
+  // a divisor made of claims of the old curve
+  db_plugin->debug_update( []( database& chain )
+  {
+    chain.modify( chain.get_reward_fund(), [&]( reward_fund_object& rfo )
+    {
+      rfo.access_recent_claims() = 1'000'000'000'000'000ull;
+      rfo.access_last_update() = chain.head_block_time();
+    } );
+  } );
+  generate_block();
+
+  // claims of the new curve do not fit 64 bits here: a full vote of a million PIXA is far above the knee
+  auto as_double = []( const fc::uint128_t& v )
+  {
+    return double( fc::uint128_high_bits( v ) ) * 18446744073709551616.0 + double( fc::uint128_low_bits( v ) );
+  };
+  double old_claims = 0;
+  double new_claims = 0;
+  for( const auto& post : db->get_index< comment_cashout_index, by_cashout_time >() )
+  {
+    if( post.get_net_rshares() > 0 )
+    {
+      old_claims += as_double( util::evaluate_reward_curve( post.get_net_rshares(), convergent_linear, HIVE_CONTENT_CONSTANT_HF21 ) );
+      new_claims += as_double( util::evaluate_reward_curve( post.get_net_rshares(), root_cubic, c ) );
+    }
+  }
+  BOOST_REQUIRE_GT( old_claims, 0 );
+  BOOST_REQUIRE_GT( new_claims, 0 );
+  const double before = as_double( fund.get_recent_claims() );
+
+  activate();
+  BOOST_TEST_MESSAGE( "--- after it: root_cubic with its knee in content_constant, curation untouched" );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_REWARD_CURVE ) );
+  BOOST_REQUIRE( fund.get_author_reward_curve() == root_cubic );
+  BOOST_REQUIRE( fund.get_content_constant() == c );
+  BOOST_REQUIRE( fund.get_curation_reward_curve() == convergent_square_root );
+  BOOST_REQUIRE( PIXA_CURATION_CONTENT_CONSTANT == HIVE_CONTENT_CONSTANT_HF21 );
+
+  BOOST_TEST_MESSAGE( "--- recent_claims was converted with the posts waiting for their payout" );
+  // the block of the hardfork also fades the divisor by 3 seconds of its 15 days
+  const double after = as_double( fund.get_recent_claims() );
+  BOOST_REQUIRE_CLOSE( after, before * new_claims / old_claims, 0.01 );
 } FC_LOG_AND_RETHROW() }
 
 BOOST_AUTO_TEST_SUITE_END()

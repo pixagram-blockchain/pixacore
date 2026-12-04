@@ -17,7 +17,8 @@ enum curve_id
   linear,
   square_root,
   convergent_linear,
-  convergent_square_root
+  convergent_square_root,
+  root_cubic // Pixagram HF32 author curve: sqrt( r ) * ( 1 + ( r / c )^3 ), see util/reward.cpp
 };
 
 enum class serialization_type : uint8_t { legacy, hf26 };
@@ -87,6 +88,7 @@ FC_REFLECT_ENUM(
   (square_root)
   (convergent_linear)
   (convergent_square_root)
+  (root_cubic)
 )
 
 

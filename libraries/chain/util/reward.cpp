@@ -2,6 +2,8 @@
 #include <hive/chain/util/reward.hpp>
 #include <hive/chain/util/uint256.hpp>
 
+#include <limits>
+
 namespace hive { namespace chain { namespace util {
 
 PIXA_asset get_rshare_reward( const comment_reward_context& ctx )
@@ -67,6 +69,26 @@ uint128_t evaluate_reward_curve( const uint128_t& rshares, const protocol::curve
       {
         const uint128_t& s = var1;
         result = rshares / fc::uint128_approx_sqrt( rshares + 2 * s );
+      }
+      break;
+    case protocol::root_cubic:
+      {
+        // sqrt( r ) * ( 1 + ( r / c )^3 ), counted in 1/PIXA_ROOT_CUBIC_SCALE (see config.hpp).
+        // Whole numbers only: root = floor( sqrt( r * scale^2 ) ), claim = root + root * r^3 / c^3,
+        // multiplied before it is divided. With r and c below 2^128 the largest intermediate,
+        // root * r^3, stays below 2^458, so 512 bits never overflow. A claim that does not fit
+        // 128 bits is capped at the largest one; that takes far more rshares than all stake can cast.
+        const u512 r( to256( rshares ) );
+        const u512 c( to256( var1 ) );
+        const u512 root = boost::multiprecision::sqrt( u512( r * PIXA_ROOT_CUBIC_SCALE * PIXA_ROOT_CUBIC_SCALE ) );
+        u512 claim = root;
+        if( c > 0 )
+          claim += ( root * r * r * r ) / ( c * c * c );
+        const u512 low_bits( std::numeric_limits< uint64_t >::max() );
+        const u512 largest = ( u512( 1 ) << 128 ) - 1;
+        if( claim > largest )
+          claim = largest;
+        result = fc::to_uint128( u512( claim >> 64 ).convert_to< uint64_t >(), u512( claim & low_bits ).convert_to< uint64_t >() );
       }
       break;
   }

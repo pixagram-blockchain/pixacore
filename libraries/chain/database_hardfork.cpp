@@ -4,6 +4,7 @@
 #include <hive/chain/database_virtual_operations.hpp>
 #include <hive/chain/database_exceptions.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
+#include <hive/chain/detail/state/comment_object_multiindex.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/hardfork_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/feed_history_object_multiindex.hpp>
@@ -12,6 +13,8 @@
 #include <hive/chain/detail/state/witness_objects_multiindex.hpp>
 #include <hive/chain/witness_schedule.hpp>
 #include <hive/chain/util/manabar.hpp>
+#include <hive/chain/util/reward.hpp>
+#include <hive/chain/util/uint256.hpp>
 
 #include <hive/chain/rc/rc_objects_multiindex.hpp>
 
@@ -601,6 +604,44 @@ void database::apply_hardfork( uint32_t hardfork )
         gpo.set_vote_power_reserve_rate( PIXA_HF32_VOTE_POWER_RATE );
         gpo.set_delegation_return_period( PIXA_HF32_DELEGATION_RETURN_PERIOD );
       } );
+
+      // The author reward curve: root_cubic with its knee in content_constant (see config.hpp).
+      // recent_claims, the divisor of every payout, is a sum of claims made with the old curve, and
+      // a claim of the new curve is a different number for the same rshares. It is converted with
+      // the posts waiting for their payout, the ones the fund pays next: the same rshares claimed
+      // with the new curve, over their claim with the old one. A fixed number written here would
+      // be out of date on the day the hardfork runs. With no post waiting there is nothing to
+      // measure the ratio on and the divisor is left as it is; it follows the claims within the
+      // 15 days it remembers either way.
+      const auto& post_rf = get_reward_fund();
+      u256 old_claims = 0;
+      u256 new_claims = 0;
+      const auto& pending = get_index< comment_cashout_index, by_cashout_time >();
+      for( const auto& post : pending )
+      {
+        if( post.get_net_rshares() > 0 )
+        {
+          old_claims += util::to256( util::evaluate_reward_curve( post.get_net_rshares(), post_rf.get_author_reward_curve(), post_rf.get_content_constant() ) );
+          new_claims += util::to256( util::evaluate_reward_curve( post.get_net_rshares(), root_cubic, PIXA_HF32_CONTENT_CONSTANT ) );
+        }
+      }
+      modify( post_rf, [&]( reward_fund_object& rfo )
+      {
+        if( old_claims > 0 && new_claims > 0 )
+        {
+          // 128 bits times a sum of 128-bit claims, in 512 bits; the result is capped like a claim
+          u512 converted = ( u512( util::to256( rfo.get_recent_claims() ) ) * u512( new_claims ) ) / u512( old_claims );
+          const u512 largest = ( u512( 1 ) << 128 ) - 1;
+          if( converted > largest )
+            converted = largest;
+          const u512 low_bits( std::numeric_limits< uint64_t >::max() );
+          rfo.access_recent_claims() = fc::to_uint128( u512( converted >> 64 ).convert_to< uint64_t >(), u512( converted & low_bits ).convert_to< uint64_t >() );
+        }
+        rfo.set_author_reward_curve( root_cubic );
+        rfo.set_content_constant( PIXA_HF32_CONTENT_CONSTANT );
+      } );
+      ilog( "HF32: author curve root_cubic, content_constant ${c}, recent_claims ${claims}",
+        ( "c", post_rf.get_content_constant() )( "claims", post_rf.get_recent_claims() ) );
     }
     break;
     default:
