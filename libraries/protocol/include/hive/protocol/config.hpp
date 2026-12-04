@@ -272,6 +272,35 @@ using namespace hive::protocol::testnet_blockchain_configuration;
 #define PIXA_HF32_DELEGATION_RETURN_PERIOD         (7*24*60*60)   // 7 days, never shorter than the refill time
 
 /**
+ * Pixagram HF32: the author reward curve. A post's claim on the reward fund becomes
+ *
+ *     claim = sqrt( r ) * ( 1 + ( r / c )^3 )        r = the post's net rshares, c = content_constant
+ *
+ * (curve_id root_cubic), in place of convergent_linear with a constant of 2,500 rshares, which was
+ * linear in practice. The square root flattens the bottom, the cube steepens the top: fitted on the
+ * 5,526 voted posts paid in the 15 days before block 2,620,771 (4 December 2026) it pays the top 1%,
+ * the next 9%, the next 23% and the remaining 67% of posts about a quarter of the fund each
+ * (26.0 / 23.6 / 24.8 / 25.6%), against 10.5 / 37.3 / 35.7 / 16.6% with the linear curve.
+ *
+ * c is the knee: below it a post is paid by its square root, above it the cube takes over. The fit
+ * put it at 60,000 PXP of full-strength votes. One VESTS is one PIXA and hardfork 32 makes a full
+ * vote spend 3% of the bar, so a full vote is 30,000 rshares per PXP and c = 60,000 * 30,000.
+ * The fit was made on votes cast with the 2% bar; how voters spread their bar after the fork moves
+ * the distribution, so c is expected to need a review once 15 days of payouts exist.
+ *
+ * PIXA_ROOT_CUBIC_SCALE keeps three decimals of the square root, which would otherwise be a whole
+ * number as small as 223 for the smallest vote that counts. It multiplies every claim alike, so it
+ * changes no payout, only the unit recent_claims is counted in.
+ *
+ * The curation curve (convergent_square_root) read the same reward fund field. It keeps the 2,500
+ * it has always used on this chain, through PIXA_CURATION_CONTENT_CONSTANT, so that the weight of a
+ * vote among the curators of a post does not change with this hardfork.
+ */
+#define PIXA_HF32_CONTENT_CONSTANT            (fc::to_uint128(0,1800000000ull)) // 60,000 PXP * 30,000 rshares
+#define PIXA_ROOT_CUBIC_SCALE                 (1000)
+#define PIXA_CURATION_CONTENT_CONSTANT        (HIVE_CONTENT_CONSTANT_HF21)
+
+/**
  * Pixagram HF30: the payload length the flat custom_json / custom resource-credit cost was
  * calibrated for upstream (Hive's HIVE_CUSTOM_OP_DATA_MAX_LENGTH). Pixagram raised the cap to
  * 64 KiB but kept charging the same flat cost, so a maximum-size payload cost no more than a tiny
