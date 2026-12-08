@@ -45,7 +45,8 @@ api_reward_fund_object::api_reward_fund_object( const reward_fund_object& o, con
   percent_curation_rewards( o.get_percent_curation_rewards() ),
   percent_content_rewards( o.get_percent_content_rewards() ),
   author_reward_curve( o.get_author_reward_curve() ),
-  curation_reward_curve( o.get_curation_reward_curve() )
+  curation_reward_curve( o.get_curation_reward_curve() ),
+  author_reward_ceiling( o.get_author_reward_ceiling() )
 {}
 
 // api_witness_vote_object constructor

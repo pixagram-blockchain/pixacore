@@ -1,7 +1,7 @@
 #ifndef HIVE_HARDFORK_1_32
 #define HIVE_HARDFORK_1_32 32
 
-// Native NFT marketplace, and the new voting bar.
+// Native NFT marketplace, the new voting bar, and the author reward curve.
 //
 // A root post can be minted as an NFT by its author with nft_operation, which takes the operation
 // number 37 that reset_account_operation used to hold as a placeholder. The same operation lists an
@@ -14,6 +14,12 @@
 // (15% a day) instead of 5 days, and a removed delegation returns after 7 days instead of 5. The
 // refill time becomes the global property voting_mana_regeneration_seconds; the hardfork brings every
 // bar up to date at the old rate first, then writes the three values (database_hardfork.cpp).
+//
+// The author reward curve: authors are paid by Steem's first curve between a floor and a ceiling
+// (curve_id::capped_quadratic). A vote is worth more the more votes its post has, twenty times more
+// at the ceiling than on the smallest post. The ceiling follows the votes of the last 15 days. The
+// hardfork sets the curve, reads the first ceiling from the posts waiting for their payout and
+// converts recent_claims (config.hpp, chain/util/reward_ceiling.hpp, database_hardfork.cpp).
 //
 // Hardforks are applied in order, so hardfork 31 (see 1_31.hf) has to be scheduled no later than this
 // one: set HIVE_HARDFORK_1_31_TIME and HIVE_HARDFORK_1_32_TIME together when the rollout date is agreed.
@@ -34,4 +40,6 @@
 #define HIVE_HARDFORK_1_32_NFT (HIVE_HARDFORK_1_32)
 // full vote 3% of the bar, refill 15% a day, delegations return after 7 days (values set at the fork)
 #define HIVE_HARDFORK_1_32_VOTING_BAR (HIVE_HARDFORK_1_32)
+// authors are paid by the capped_quadratic curve, whose ceiling follows recent votes (set up at the fork)
+#define HIVE_HARDFORK_1_32_REWARD_CEILING (HIVE_HARDFORK_1_32)
 #endif

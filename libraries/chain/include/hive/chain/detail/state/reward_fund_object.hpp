@@ -1,6 +1,7 @@
 #pragma once
 #include <hive/chain/hive_fwd.hpp>
 #include <hive/chain/util/balance.hpp>
+#include <hive/chain/util/reward_ceiling.hpp>
 #include <hive/protocol/config.hpp>
 #include <hive/protocol/misc_utilities.hpp>
 #include <hive/chain/hive_object_types.hpp>
@@ -38,6 +39,18 @@ public:
   protocol::curve_id get_author_reward_curve() const { return author_reward_curve; }
   protocol::curve_id get_curation_reward_curve() const { return curation_reward_curve; }
 
+  // Hardfork 32: the ceiling of the capped_quadratic author curve, in net rshares of a post, and
+  // the votes of the posts cashed out recently it is read from (util/reward_ceiling.hpp). The
+  // ceiling is set at every block; both are zero before the hardfork.
+  const uint128_t& get_author_reward_ceiling() const { return author_reward_ceiling; }
+  const util::vote_histogram& get_recent_votes() const { return recent_votes; }
+  // What the author curve is evaluated with. content_constant stays the constant of the curation
+  // curve, which the ceiling must not change.
+  const uint128_t& get_author_curve_constant() const
+  {
+    return author_reward_curve == protocol::capped_quadratic ? author_reward_ceiling : content_constant;
+  }
+
   // reward fund is never removed so this routine should never be called
   void check_on_remove() const
   {
@@ -49,6 +62,8 @@ public:
   HIVE_balance& access_reward_balance() { return reward_balance; }
   uint128_t& access_recent_claims() { return recent_claims; }
   time_point_sec& access_last_update() { return last_update; }
+  void set_author_reward_ceiling( const uint128_t& value ) { author_reward_ceiling = value; }
+  util::vote_histogram& access_recent_votes() { return recent_votes; }
 
 // only changed during hardfork:
 
@@ -68,6 +83,8 @@ private:
   uint16_t                percent_content_rewards = HIVE_100_PERCENT;
   protocol::curve_id      author_reward_curve = protocol::curve_id::quadratic;
   protocol::curve_id      curation_reward_curve = protocol::curve_id::bounded_curation;
+  uint128_t               author_reward_ceiling = 0;
+  util::vote_histogram    recent_votes;
 
   CHAINBASE_UNPACK_CONSTRUCTOR( reward_fund_object );
 };
@@ -85,4 +102,6 @@ FC_REFLECT( hive::chain::reward_fund_object,
         (percent_content_rewards)
         (author_reward_curve)
         (curation_reward_curve)
+        (author_reward_ceiling)
+        (recent_votes)
       )

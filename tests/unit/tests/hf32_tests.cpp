@@ -1,17 +1,22 @@
 #ifdef IS_TEST_NET
 
-// Hardfork 32: native NFTs (nft_operation, libraries/chain/nft_evaluator.cpp) and the new voting bar
-// (database_hardfork.cpp, util/manabar.hpp, hf20_vote_evaluator).
+// Hardfork 32: native NFTs (nft_operation, libraries/chain/nft_evaluator.cpp), the new voting bar
+// (database_hardfork.cpp, util/manabar.hpp, hf20_vote_evaluator) and the author reward curve
+// (util/reward.cpp, util/reward_ceiling.cpp, database::process_comment_cashout).
 
 #include <boost/test/unit_test.hpp>
 
 #include <hive/chain/database.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
 #include <hive/chain/detail/state/comment_object_multiindex.hpp>
+#include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/nft_object_multiindex.hpp>
+#include <hive/chain/detail/state/reward_fund_object_multiindex.hpp>
 #include <hive/chain/detail/state/witness_objects_multiindex.hpp>
 #include <hive/chain/rc/resource_count.hpp>
 #include <hive/chain/rc/resource_sizes.hpp>
+#include <hive/chain/util/reward.hpp>
+#include <hive/chain/util/reward_ceiling.hpp>
 #include <hive/plugins/account_history_rocksdb/account_history_rocksdb_objects_multiindex.hpp>
 #include <hive/protocol/forward_impacted.hpp>
 
@@ -145,6 +150,23 @@ struct hf32_database_fixture : hardfork_database_fixture
   size_t copy_objects() const
   {
     return db->get_index< nft_edition_index, by_id >().size();
+  }
+
+  // every operation of given type in the head block, in the order they were made
+  template< typename Op >
+  std::vector< Op > head_block_operations()
+  {
+    std::vector< Op > found;
+    const auto& ops = db->get_index< hive::plugins::account_history_rocksdb::volatile_operation_index, by_id >();
+    for( auto it = ops.begin(); it != ops.end(); ++it )
+    {
+      if( it->block != db->head_block_num() )
+        continue;
+      operation op = fc::raw::unpack_from_buffer< operation >( it->serialized_op );
+      if( op.which() == operation::tag< Op >::value )
+        found.push_back( op.get< Op >() );
+    }
+    return found;
   }
 
   // the most recent operation of given type in the head block. The history plugin records the
@@ -1080,6 +1102,310 @@ BOOST_AUTO_TEST_CASE( resource_credits )
   BOOST_REQUIRE_EQUAL( sizes.vesting_delegation_expiration_hourly_size * 5 * 24, sizes.vesting_delegation_expiration_object_size );
   BOOST_REQUIRE_EQUAL( seven_days[ resource_state_bytes ] - five_days[ resource_state_bytes ],
     sizes.vesting_delegation_expiration_hourly_size * 2 * 24 );
+} FC_LOG_AND_RETHROW() }
+
+BOOST_AUTO_TEST_CASE( reward_ceiling )
+{ try {
+  BOOST_TEST_MESSAGE( "Testing: the author reward curve of hardfork 32" );
+  using namespace hive::chain::util;
+  static_assert( PIXA_REWARD_FLOOR == 5 * HIVE_1_PERCENT && PIXA_REWARD_CEILING == 290 * HIVE_1_PERCENT &&
+    PIXA_REWARD_ANCHOR_SHARE == 50 * HIVE_1_PERCENT && PIXA_REWARD_ANCHOR_POST_LIMIT == 4,
+    "The expected values of this test are for these settings" );
+  const int64_t most = std::numeric_limits< int64_t >::max();
+  const int64_t decay_seconds = HIVE_RECENT_RSHARES_DECAY_TIME_HF19.to_seconds();
+  auto claim = []( int64_t rshares, const fc::uint128_t& ceiling )
+  {
+    return fc::uint128_to_uint64( evaluate_reward_curve( uint64_t( rshares ), capped_quadratic, ceiling ) );
+  };
+
+  // The expected values of this first part come from the reference model,
+  // doc/devs/reward_ceiling_reference.py.
+  BOOST_TEST_MESSAGE( "--- the curve: a vote is worth 5% of the ceiling on the smallest post, more with every vote, never more than the ceiling" );
+  BOOST_REQUIRE_EQUAL( claim( 12'345, 0 ), 12'345u ); // no ceiling yet: every vote counts in full
+  BOOST_REQUIRE_EQUAL( claim( 1, 1'000'000 ), 0u );
+  BOOST_REQUIRE_EQUAL( claim( 19, 1'000'000 ), 0u );
+  BOOST_REQUIRE_EQUAL( claim( 20, 1'000'000 ), 1u );
+  BOOST_REQUIRE_EQUAL( claim( 1'000, 1'000'000 ), 51u );             // 1,000 * ( 1,000 + 50,000 ) / 1,000,000
+  BOOST_REQUIRE_EQUAL( claim( 100'000, 1'000'000 ), 15'000u );
+  BOOST_REQUIRE_EQUAL( claim( 949'999, 1'000'000 ), 949'998u );
+  BOOST_REQUIRE_EQUAL( claim( 950'000, 1'000'000 ), 950'000u );      // from 95% of the ceiling on a vote counts in full
+  BOOST_REQUIRE_EQUAL( claim( 950'001, 1'000'000 ), 950'001u );
+  BOOST_REQUIRE_EQUAL( claim( 2'000'000, 1'000'000 ), 2'000'000u );  // and no more than that, however big the post
+  BOOST_REQUIRE_EQUAL( claim( 7, 1 ), 7u );
+  BOOST_REQUIRE_EQUAL( claim( 7, 19 ), 2u );                         // a ceiling too small to have a floor
+  BOOST_REQUIRE_EQUAL( claim( 30, 19 ), 30u );
+  BOOST_REQUIRE_EQUAL( claim( most, uint64_t( most ) ), uint64_t( most ) );
+  BOOST_REQUIRE_EQUAL( claim( most, 1 ), uint64_t( most ) );
+  BOOST_REQUIRE_EQUAL( claim( most, uint64_t( most / 2 ) ), uint64_t( most ) );
+  BOOST_REQUIRE_EQUAL( claim( most / 3, uint64_t( most ) ), 1'178'541'982'486'999'130ull );
+  for( uint64_t ceiling : { 1ull, 19ull, 1'000'000ull, 1'736'340'000ull, 4'000'000'000'000'000'000ull } )
+  {
+    const uint64_t floor = ceiling / 20;
+    for( int64_t r = 1; r < 4'000'000'000'000'000'000ll; r += r / 3 + 1 )
+    {
+      const uint64_t whole = claim( r, ceiling );
+      BOOST_REQUIRE( whole <= uint64_t( r ) );                                        // never more than a vote at the ceiling
+      BOOST_REQUIRE( fc::uint128_t( whole ) >= ( fc::uint128_t( uint64_t( r ) ) * floor ) / ceiling ); // never less than the floor
+      BOOST_REQUIRE( claim( r / 2, ceiling ) + claim( r - r / 2, ceiling ) <= whole ); // two halves of a post never claim more than the post
+      BOOST_REQUIRE( claim( r / 10, ceiling ) + claim( r - r / 10, ceiling ) <= whole );
+    }
+  }
+
+  BOOST_TEST_MESSAGE( "--- the position of a post: 1024 per doubling of its rshares, rising without a step" );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1 ), 0u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 2 ), 1024u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 3 ), 1536u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1024 ), 10240u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1536 ), 10752u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1'000'000'000 ), 30579u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( most ), 64511u );
+  BOOST_REQUIRE_EQUAL( get_rshares_at_reward_position( 0 ), 1 );
+  BOOST_REQUIRE_EQUAL( get_rshares_at_reward_position( 10752 ), 1536 );
+  BOOST_REQUIRE_EQUAL( get_rshares_at_reward_position( 30613 ), 1'017'643'008 );
+  BOOST_REQUIRE_EQUAL( get_rshares_at_reward_position( PIXA_REWARD_HISTOGRAM_BUCKETS * PIXA_REWARD_HISTOGRAM_BUCKET_WIDTH ), most );
+  HIVE_REQUIRE_THROW( get_reward_position( 0 ), fc::assert_exception );
+  for( int64_t r = 1; r < 4'000'000'000'000'000'000ll; r += r / 3 + 1 )
+  {
+    BOOST_REQUIRE( get_reward_position( r ) <= get_reward_position( r + r / 3 + 1 ) );
+    // the fewest rshares of a position reach it, and one less does not
+    const int64_t fewest = get_rshares_at_reward_position( get_reward_position( r ) );
+    BOOST_REQUIRE( fewest <= r );
+    BOOST_REQUIRE_EQUAL( get_reward_position( fewest ), get_reward_position( r ) );
+    BOOST_REQUIRE( fewest == 1 || get_reward_position( fewest - 1 ) < get_reward_position( r ) );
+  }
+
+  BOOST_TEST_MESSAGE( "--- the level: the post size with half of the recent votes above it" );
+  vote_histogram votes;
+  BOOST_REQUIRE_EQUAL( get_vote_level( votes ), 0 );
+  BOOST_REQUIRE( get_reward_ceiling( 0 ) == 0 );
+  BOOST_REQUIRE( get_reward_ceiling( 1 ) == 2 );
+  BOOST_REQUIRE( get_reward_ceiling( 600'000'000 ) == 1'740'000'000ull );
+  votes[ 120 ] = 1000;
+  BOOST_REQUIRE_EQUAL( get_vote_level( votes ), 1'207'959'552 ); // the middle of the only bucket
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1'207'959'552 ), 120u * PIXA_REWARD_HISTOGRAM_BUCKET_WIDTH + 128 );
+  BOOST_REQUIRE( get_reward_ceiling( 1'207'959'552 ) == 3'503'082'700ull );
+  votes[ 100 ] = 3000;
+  votes[ 110 ] = 960;
+  votes[ 130 ] = 40;
+  BOOST_REQUIRE( count_recent_votes( votes ) == 5000 );
+  BOOST_REQUIRE_EQUAL( get_vote_level( votes ), 40'566'784 );    // 2000 votes above bucket 100 and 500 of its 3000
+  BOOST_REQUIRE_EQUAL( get_reward_position( 40'566'784 ), 25814u );
+  votes = vote_histogram();
+  votes[ 130 ] = 2500;
+  votes[ 100 ] = 2500;
+  BOOST_REQUIRE_EQUAL( get_vote_level( votes ), 6'442'450'944 ); // exactly half in the top bucket: its lower end
+
+  BOOST_TEST_MESSAGE( "--- neither a million empty posts nor one huge post move the level" );
+  votes = vote_histogram();
+  votes[ 120 ] = 1'000'000'000'000ull;
+  for( int i = 0; i < 1'000'000; ++i )
+    add_recent_votes( votes, 5, 1'207'959'552 );
+  BOOST_REQUIRE( votes[ 9 ] == 5'000'000 );
+  BOOST_REQUIRE_EQUAL( get_vote_level( votes ), 1'207'959'552 );
+  add_recent_votes( votes, 10'000'000'000'000ll, 1'207'959'552 ); // ten times all other votes, counted for four levels
+  BOOST_REQUIRE( votes[ 172 ] == 4'831'838'208ull );
+  BOOST_REQUIRE_EQUAL( get_vote_level( votes ), 1'209'008'128 );  // 0.09% higher; counted in full it would be 9,792,525,434,880
+
+  BOOST_TEST_MESSAGE( "--- a post joins the votes with what it has, at most four levels; the votes fade in 15 days" );
+  votes = vote_histogram();
+  add_recent_votes( votes, 1'000'000'000, 0 );
+  BOOST_REQUIRE( votes[ 119 ] == 1'000'000'000 );
+  add_recent_votes( votes, 1'000'000'000, 100'000'000 );
+  add_recent_votes( votes, 300'000'000, 100'000'000 );
+  add_recent_votes( votes, 5, 100'000'000 );
+  BOOST_REQUIRE( votes[ 119 ] == 1'400'000'000 && votes[ 112 ] == 300'000'000 && votes[ 9 ] == 5 );
+  BOOST_REQUIRE( count_recent_votes( votes ) == 1'700'000'005 );
+  HIVE_REQUIRE_THROW( add_recent_votes( votes, 0, 0 ), fc::assert_exception );
+  votes = vote_histogram();
+  votes[ 7 ] = 1'296'000;
+  votes[ 8 ] = 100;
+  votes[ 9 ] = 1;
+  decay_vote_histogram( votes, 0, 1'296'000 );
+  BOOST_REQUIRE( votes[ 7 ] == 1'296'000 && votes[ 8 ] == 100 && votes[ 9 ] == 1 );
+  decay_vote_histogram( votes, 3, 1'296'000 ); // rounded up: what is left of a bucket still fades
+  BOOST_REQUIRE( votes[ 7 ] == 1'295'997 && votes[ 8 ] == 99 && votes[ 9 ] == 0 );
+  decay_vote_histogram( votes, 1'296'001, 1'296'000 );
+  BOOST_REQUIRE( count_recent_votes( votes ) == 0 );
+
+  BOOST_TEST_MESSAGE( "--- before the hardfork: the old curve and no ceiling" );
+  ACTORS( PIXA_asset( 1'000'000 ), (alice)(bob)(carol)(dave)(eve)(frank)(grace)(heidi)(ivan)(judy)(mallory)(trent) );
+  generate_block();
+  const std::vector< std::pair< std::string, fc::ecc::private_key > > voters = {
+    { "alice", alice_post_key }, { "bob", bob_post_key }, { "carol", carol_post_key }, { "dave", dave_post_key },
+    { "eve", eve_post_key }, { "frank", frank_post_key }, { "grace", grace_post_key }, { "heidi", heidi_post_key },
+    { "ivan", ivan_post_key }, { "judy", judy_post_key } };
+  for( const auto& voter : voters )
+    vest( voter.first, PIXA_asset( 1'000'000'000 ) ); // a tenth of a full vote has to clear the dust deduction
+  set_price_feed( PXS_price( 1000, 1000 ) );
+  // ten posts with one full vote each, one with five and one with a tenth of a vote, all paid in the same block
+  for( const auto& voter : voters )
+    post_comment( voter.first, "own", "title", "body", "pixelart", voter.second );
+  post_comment( "mallory", "huge", "title", "body", "pixelart", mallory_post_key );
+  post_comment( "trent", "tiny", "title", "body", "pixelart", trent_post_key );
+  generate_block();
+  for( const auto& voter : voters )
+    vote( voter.first, "own", voter.first, HIVE_100_PERCENT, voter.second );
+  generate_block();
+  for( size_t i = 0; i < 5; ++i )
+    vote( "mallory", "huge", voters[ i ].first, HIVE_100_PERCENT, voters[ i ].second );
+  vote( "trent", "tiny", voters[ 5 ].first, 10 * HIVE_1_PERCENT, voters[ 5 ].second );
+  generate_block();
+
+  std::map< std::string, int64_t > votes_of; // net rshares of the post of each author
+  int64_t all_votes = 0;
+  fc::time_point_sec cashout_time;
+  auto read_post = [&]( const std::string& author, const std::string& permlink )
+  {
+    const comment_cashout_object* post = db->find_comment_cashout( *db->get_comment( author, permlink ) );
+    BOOST_REQUIRE( post != nullptr );
+    BOOST_REQUIRE( post->get_net_rshares() > 0 );
+    votes_of[ author ] = post->get_net_rshares();
+    all_votes += post->get_net_rshares();
+    BOOST_REQUIRE( cashout_time == fc::time_point_sec() || cashout_time == post->get_cashout_time() );
+    cashout_time = post->get_cashout_time();
+  };
+  for( const auto& voter : voters )
+    read_post( voter.first, "own" );
+  read_post( "mallory", "huge" );
+  read_post( "trent", "tiny" );
+  const int64_t own = votes_of[ "alice" ];
+  const int64_t huge = votes_of[ "mallory" ];
+  const int64_t tiny = votes_of[ "trent" ];
+  for( const auto& voter : voters )
+    BOOST_REQUIRE_EQUAL( votes_of[ voter.first ], own );
+  BOOST_REQUIRE_EQUAL( huge, 5 * own ); // five full votes: a vote is as strong whatever is left of the bar
+  BOOST_REQUIRE( tiny > own / 20 && tiny < own / 8 );
+
+  const reward_fund_object& fund = db->get_reward_fund();
+  BOOST_REQUIRE( fund.get_author_reward_curve() == convergent_linear );
+  BOOST_REQUIRE( fund.get_author_curve_constant() == HIVE_CONTENT_CONSTANT_HF21 );
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() == 0 );
+  BOOST_REQUIRE( count_recent_votes( fund.get_recent_votes() ) == 0 );
+  // a fund with a past: claims of posts paid earlier
+  db_plugin->debug_update( [=]( database& chain )
+  {
+    chain.modify( chain.get_reward_fund(), [&]( reward_fund_object& rfo )
+    {
+      rfo.access_recent_claims() = fc::uint128_t( uint64_t( all_votes ) ) * 3;
+      rfo.access_last_update() = chain.head_block_time();
+    } );
+  } );
+  generate_block();
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() == 0 );
+  BOOST_REQUIRE( count_recent_votes( fund.get_recent_votes() ) == 0 );
+
+  BOOST_TEST_MESSAGE( "--- at the hardfork: the curve, the first ceiling from the posts waiting for their payout, the claims of the fund converted" );
+  // what the hardfork has to do, step by step
+  vote_histogram waiting;
+  for( const auto& post : votes_of )
+    add_recent_votes( waiting, post.second, 0 );
+  const int64_t first_level = get_vote_level( waiting );
+  waiting = vote_histogram();
+  for( const auto& post : votes_of )
+    add_recent_votes( waiting, post.second, first_level );
+  BOOST_REQUIRE( count_recent_votes( waiting ) < fc::uint128_t( uint64_t( all_votes ) ) ); // the post with five votes counts for four levels
+  const fc::uint128_t fork_ceiling = get_reward_ceiling( get_vote_level( waiting ) );
+  fc::uint128_t old_claims = 0;
+  fc::uint128_t new_claims = 0;
+  for( const auto& post : votes_of )
+  {
+    old_claims += evaluate_reward_curve( uint64_t( post.second ), convergent_linear, HIVE_CONTENT_CONSTANT_HF21 );
+    new_claims += claim( post.second, fork_ceiling );
+  }
+  BOOST_REQUIRE( new_claims < old_claims );
+  fc::uint128_t expected_claims = ( fund.get_recent_claims() * new_claims ) / old_claims;
+  // the block that applies the hardfork is the first one of the new rule: it fades both by three seconds
+  expected_claims -= ( expected_claims * HIVE_BLOCK_INTERVAL ) / decay_seconds;
+  decay_vote_histogram( waiting, HIVE_BLOCK_INTERVAL, decay_seconds );
+
+  activate();
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_REWARD_CEILING ) );
+  BOOST_REQUIRE( fund.get_author_reward_curve() == capped_quadratic );
+  BOOST_REQUIRE( fund.get_curation_reward_curve() == convergent_square_root ); // curation keeps its curve
+  BOOST_REQUIRE( fund.get_content_constant() == HIVE_CONTENT_CONSTANT_HF21 ); // and its constant
+  for( uint32_t b = 0; b < PIXA_REWARD_HISTOGRAM_BUCKETS; ++b )
+    BOOST_REQUIRE( fund.get_recent_votes()[ b ] == waiting[ b ] );
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() == get_reward_ceiling( get_vote_level( waiting ) ) );
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() > 0 );
+  BOOST_REQUIRE( fund.get_author_curve_constant() == fund.get_author_reward_ceiling() );
+  BOOST_REQUIRE( fund.get_recent_claims() == expected_claims );
+  // the level is where the ten posts are, so the ceiling is some three of them
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() > fc::uint128_t( uint64_t( own ) ) * 2 );
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() < fc::uint128_t( uint64_t( own ) ) * 4 );
+  validate_database();
+
+  BOOST_TEST_MESSAGE( "--- the payout: every post is paid by the curve" );
+  // 30,000 PIXA more in the fund, so that every payout is well above the smallest one the chain makes
+  db_plugin->debug_update( [=]( database& chain )
+  {
+    chain.modify( chain.get_dynamic_global_properties(), [&]( dynamic_global_property_object& gpo )
+    {
+      chain.modify( chain.get_reward_fund(), [&]( reward_fund_object& rfo )
+      {
+        temp_PIXA_balance issued = gpo.issue_PIXA( PIXA_asset( 30'000'000 ) );
+        rfo.access_reward_balance().transfer_from( issued );
+      } );
+    } );
+  } );
+  generate_block();
+  generate_blocks( cashout_time - HIVE_BLOCK_INTERVAL );
+  BOOST_REQUIRE( db->find_comment_cashout( *db->get_comment( "mallory", std::string( "huge" ) ) ) != nullptr );
+  // what the block of the payout has to do with the votes: fade them, read the level, add the posts
+  waiting = fund.get_recent_votes();
+  decay_vote_histogram( waiting, HIVE_BLOCK_INTERVAL, decay_seconds );
+  const int64_t level = get_vote_level( waiting );
+  const fc::uint128_t ceiling = get_reward_ceiling( level );
+  for( const auto& post : votes_of )
+    add_recent_votes( waiting, post.second, level );
+  const int64_t fund_before = fund.get_reward_balance().get_amount();
+
+  generate_block();
+  BOOST_REQUIRE( db->find_comment_cashout( *db->get_comment( "mallory", std::string( "huge" ) ) ) == nullptr );
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() == ceiling );
+  BOOST_REQUIRE( fund.get_reward_balance().get_amount() < fund_before );
+  for( uint32_t b = 0; b < PIXA_REWARD_HISTOGRAM_BUCKETS; ++b )
+    BOOST_REQUIRE( fund.get_recent_votes()[ b ] == waiting[ b ] ); // the posts of this block count from the next one on
+  const auto rewards = head_block_operations< comment_reward_operation >();
+  BOOST_REQUIRE_EQUAL( rewards.size(), votes_of.size() );
+  std::map< std::string, int64_t > paid; // PXS, at one PXS a PIXA
+  for( const auto& reward : rewards )
+    paid[ std::string( reward.author ) ] = reward.payout.amount.value;
+  // the post with five votes is above the ceiling: its votes count in full
+  BOOST_REQUIRE( fc::uint128_t( uint64_t( huge ) ) * HIVE_100_PERCENT >= ceiling * ( HIVE_100_PERCENT - PIXA_REWARD_FLOOR ) );
+  BOOST_REQUIRE_EQUAL( claim( huge, ceiling ), uint64_t( huge ) );
+  BOOST_REQUIRE( claim( own, ceiling ) < uint64_t( own ) && claim( tiny, ceiling ) < uint64_t( tiny ) );
+  // every post is paid in proportion to its claim (1% for rounding and for curation rewards nobody claims)
+  for( const auto& post : votes_of )
+  {
+    BOOST_REQUIRE( paid[ post.first ] > 0 );
+    BOOST_REQUIRE_CLOSE( double( paid[ post.first ] ),
+      double( paid[ "mallory" ] ) * double( claim( post.second, ceiling ) ) / double( claim( huge, ceiling ) ), 1.0 );
+  }
+  // so a vote on the post everybody voted for is worth more than twice a vote on a post with one vote,
+  // which is worth more than twice a vote on the post with a tenth of a vote; and never twenty times more
+  const double per_vote_huge = double( paid[ "mallory" ] ) / double( huge );
+  const double per_vote_own = double( paid[ "alice" ] ) / double( own );
+  const double per_vote_tiny = double( paid[ "trent" ] ) / double( tiny );
+  BOOST_REQUIRE( per_vote_huge > 2 * per_vote_own );
+  BOOST_REQUIRE( per_vote_own > 2 * per_vote_tiny );
+  BOOST_REQUIRE( per_vote_huge < 20 * per_vote_tiny );
+  validate_database();
+
+  BOOST_TEST_MESSAGE( "--- the next block reads its ceiling from the posts just paid" );
+  decay_vote_histogram( waiting, HIVE_BLOCK_INTERVAL, decay_seconds );
+  generate_block();
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() == get_reward_ceiling( get_vote_level( waiting ) ) );
+  for( uint32_t b = 0; b < PIXA_REWARD_HISTOGRAM_BUCKETS; ++b )
+    BOOST_REQUIRE( fund.get_recent_votes()[ b ] == waiting[ b ] );
+
+  BOOST_TEST_MESSAGE( "--- a chain where nobody was paid for more than 15 days has no ceiling: every vote counts in full again" );
+  generate_blocks( db->head_block_time() + fc::seconds( decay_seconds + 60 ) );
+  generate_block();
+  BOOST_REQUIRE( count_recent_votes( fund.get_recent_votes() ) == 0 );
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() == 0 );
+  BOOST_REQUIRE( fund.get_author_reward_curve() == capped_quadratic );
+  BOOST_REQUIRE_EQUAL( claim( tiny, fund.get_author_curve_constant() ), uint64_t( tiny ) );
+  validate_database();
 } FC_LOG_AND_RETHROW() }
 
 BOOST_AUTO_TEST_SUITE_END()

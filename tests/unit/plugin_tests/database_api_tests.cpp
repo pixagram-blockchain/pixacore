@@ -162,7 +162,9 @@ BOOST_AUTO_TEST_CASE( pixa_reward_fund_and_inflation_defaults )
   }
   BOOST_REQUIRE( post_reward_fund != nullptr );
 
-  BOOST_REQUIRE( post_reward_fund->author_reward_curve == curve_id::convergent_linear );
+  // hardfork 32: authors are paid by capped_quadratic; curation keeps its curve and its constant
+  BOOST_REQUIRE( post_reward_fund->author_reward_curve == curve_id::capped_quadratic );
+  BOOST_REQUIRE( post_reward_fund->author_reward_ceiling == 0 ); // no post has been paid yet
   BOOST_REQUIRE( post_reward_fund->curation_reward_curve == curve_id::convergent_square_root );
   BOOST_REQUIRE( post_reward_fund->content_constant == HIVE_CONTENT_CONSTANT_HF21 );
 

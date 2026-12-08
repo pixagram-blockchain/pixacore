@@ -4,6 +4,7 @@
 #include <hive/chain/database_virtual_operations.hpp>
 #include <hive/chain/database_exceptions.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
+#include <hive/chain/detail/state/comment_object_multiindex.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/hardfork_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/feed_history_object_multiindex.hpp>
@@ -12,6 +13,8 @@
 #include <hive/chain/detail/state/witness_objects_multiindex.hpp>
 #include <hive/chain/witness_schedule.hpp>
 #include <hive/chain/util/manabar.hpp>
+#include <hive/chain/util/reward.hpp>
+#include <hive/chain/util/uint256.hpp>
 
 #include <hive/chain/rc/rc_objects_multiindex.hpp>
 
@@ -601,6 +604,55 @@ void database::apply_hardfork( uint32_t hardfork )
         gpo.set_vote_power_reserve_rate( PIXA_HF32_VOTE_POWER_RATE );
         gpo.set_delegation_return_period( PIXA_HF32_DELEGATION_RETURN_PERIOD );
       } );
+
+      // The author reward curve: from the next block on authors are paid by capped_quadratic
+      // (config.hpp, util/reward_ceiling.hpp). The curation curve and its constant stay.
+      const auto& post_rf = get_reward_fund();
+      const auto& pending = get_index< comment_cashout_index, by_cashout_time >();
+      // The first ceiling comes from the posts waiting for their payout, with the votes they have
+      // now: once as they are, to find a level, then with the limit per post that level gives.
+      util::vote_histogram votes;
+      for( const auto& post : pending )
+      {
+        if( post.get_net_rshares() > 0 )
+          util::add_recent_votes( votes, post.get_net_rshares(), 0 );
+      }
+      const int64_t first_level = util::get_vote_level( votes );
+      votes = util::vote_histogram();
+      for( const auto& post : pending )
+      {
+        if( post.get_net_rshares() > 0 )
+          util::add_recent_votes( votes, post.get_net_rshares(), first_level );
+      }
+      const uint128_t ceiling = util::get_reward_ceiling( util::get_vote_level( votes ) );
+      // recent_claims holds claims of the old curve. It is converted in the ratio of what the
+      // waiting posts claim under the new curve and under the old one, so that the fund goes on
+      // paying out what it receives. With no post waiting it is left as it is.
+      u512 old_claims = 0;
+      u512 new_claims = 0;
+      for( const auto& post : pending )
+      {
+        if( post.get_net_rshares() > 0 )
+        {
+          old_claims += u512( util::to256( util::evaluate_reward_curve( post.get_net_rshares(), post_rf.get_author_reward_curve(), post_rf.get_author_curve_constant() ) ) );
+          new_claims += u512( util::to256( util::evaluate_reward_curve( post.get_net_rshares(), capped_quadratic, ceiling ) ) );
+        }
+      }
+      modify( post_rf, [&]( reward_fund_object& rfo )
+      {
+        rfo.set_author_reward_curve( capped_quadratic );
+        rfo.set_author_reward_ceiling( ceiling );
+        rfo.access_recent_votes() = votes;
+        if( old_claims > 0 )
+        {
+          const u512 converted = ( u512( util::to256( rfo.get_recent_claims() ) ) * new_claims ) / old_claims;
+          const u512 low_bits( std::numeric_limits< uint64_t >::max() );
+          FC_ASSERT( ( converted >> 128 ) == 0, "recent_claims does not fit after the conversion" );
+          rfo.access_recent_claims() = fc::to_uint128( u512( ( converted >> 64 ) & low_bits ).convert_to< uint64_t >(), u512( converted & low_bits ).convert_to< uint64_t >() );
+        }
+      } );
+      ilog( "HF32: author reward curve capped_quadratic, ceiling ${c} rshares, recent_claims ${r}",
+        ( "c", post_rf.get_author_reward_ceiling() )( "r", post_rf.get_recent_claims() ) );
     }
     break;
     default:

@@ -17,7 +17,8 @@ enum curve_id
   linear,
   square_root,
   convergent_linear,
-  convergent_square_root
+  convergent_square_root,
+  capped_quadratic // Pixagram HF32: Steem's first curve between a floor and a ceiling (chain/util/reward_ceiling.hpp)
 };
 
 enum class serialization_type : uint8_t { legacy, hf26 };
@@ -87,6 +88,7 @@ FC_REFLECT_ENUM(
   (square_root)
   (convergent_linear)
   (convergent_square_root)
+  (capped_quadratic)
 )
 
 

@@ -1,6 +1,7 @@
 {
   "funds": [
     {
+      "author_reward_ceiling": "0",
       "author_reward_curve": "convergent_linear",
       "content_constant": "2000000000000",
       "curation_reward_curve": "convergent_square_root",

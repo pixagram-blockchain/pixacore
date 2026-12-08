@@ -5792,6 +5792,11 @@
             "type": "string",
             "example": "linear",
             "description": "Curation reward curve type"
+          },
+          "author_reward_ceiling": {
+            "$ref": "#/components/schemas/hive_int",
+            "example": "1736340000",
+            "description": "Hardfork 32: ceiling of the capped_quadratic author reward curve, in net rshares of a post (uint128); zero before the hardfork"
           }
         },
         "required": ["name", "reward_balance", "recent_claims", "last_update"]

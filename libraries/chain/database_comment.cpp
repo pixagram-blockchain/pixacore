@@ -211,7 +211,7 @@ PIXA_asset database::cashout_comment_helper( util::comment_reward_context& ctx, 
       {
         const auto& rf = get_reward_fund();
         ctx.reward_curve = rf.get_author_reward_curve();
-        ctx.content_constant = rf.get_content_constant();
+        ctx.content_constant = rf.get_author_curve_constant();
       }
 
       const PIXA_asset reward = util::get_rshare_reward( ctx );
@@ -394,6 +394,11 @@ void database::process_comment_cashout()
   PIXA_asset reward_balance_snapshot;
   temp_PIXA_balance reward_balance;
 
+  // Hardfork 32: the ceiling of the author curve follows the votes of recent posts (util/reward_ceiling.hpp)
+  const bool capped = has_hardfork( HIVE_HARDFORK_1_32_REWARD_CEILING );
+  int64_t vote_level = 0;
+  std::vector< int64_t > cashed_out_votes; // the posts of this block, counted from the next one on
+
   if( has_hardfork( HIVE_HARDFORK_0_17__774 ) )
   {
     // Decay recent rshares
@@ -405,6 +410,15 @@ void database::process_comment_cashout()
         decay_time = HIVE_RECENT_RSHARES_DECAY_TIME_HF19;
       else
         decay_time = HIVE_RECENT_RSHARES_DECAY_TIME_HF17;
+
+      if( capped )
+      {
+        // The votes fade with the claims. The ceiling is read from them as the last block left
+        // them, so every post of this block is paid by the same curve, whatever their order.
+        util::decay_vote_histogram( rfo.access_recent_votes(), ( _now - rfo.get_last_update() ).to_seconds(), decay_time.to_seconds() );
+        vote_level = util::get_vote_level( rfo.get_recent_votes() );
+        rfo.set_author_reward_ceiling( util::get_reward_ceiling( vote_level ) );
+      }
 
       if( ( _now - rfo.get_last_update() ) <= decay_time )
         rfo.access_recent_claims() -= ( rfo.get_recent_claims() * ( _now - rfo.get_last_update() ).to_seconds() ) / decay_time.to_seconds();
@@ -436,7 +450,7 @@ void database::process_comment_cashout()
     while( _current != cidx.end() && _current->get_cashout_time() <= _now )
     {
       if( _current->get_net_rshares() > 0 )
-        recent_claims += util::evaluate_reward_curve( _current->get_net_rshares(), rf.get_author_reward_curve(), rf.get_content_constant() );
+        recent_claims += util::evaluate_reward_curve( _current->get_net_rshares(), rf.get_author_reward_curve(), rf.get_author_curve_constant() );
       ++_current;
     }
 
@@ -464,6 +478,8 @@ void database::process_comment_cashout()
       ctx.total_reward_fund_pixa = reward_balance_snapshot;
 
       const comment_object& _comment = get_comment( *_current );
+      if( capped && _current->get_net_rshares() > 0 )
+        cashed_out_votes.push_back( _current->get_net_rshares() ); // read before the payout clears them
       cashout_comment_helper( ctx, reward_balance, _comment, *_current,
         find_comment_cashout_ex( _comment ), forward_curation_remainder );
       ++count;
@@ -506,6 +522,8 @@ void database::process_comment_cashout()
     if( has_hardfork( HIVE_HARDFORK_0_17__774 ) )
       rfo.access_recent_claims() = recent_claims;
     rfo.access_reward_balance().transfer_from( reward_balance );
+    for( int64_t rshares : cashed_out_votes )
+      util::add_recent_votes( rfo.access_recent_votes(), rshares, vote_level );
   } );
 }
 
