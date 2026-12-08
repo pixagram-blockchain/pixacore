@@ -69,6 +69,7 @@ set( SOURCES
 
              util/rd.cpp
              util/reward.cpp
+             util/reward_slices.cpp
              util/extractors.cpp
              util/advanced_benchmark_dumper.cpp
              util/decoded_types_data_storage.cpp

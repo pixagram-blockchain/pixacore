@@ -1,4 +1,4 @@
-# HF32: native NFTs and the voting bar
+# HF32: native NFTs, the voting bar and the author reward split
 
 Hardfork 32 has no activation time yet: `HIVE_HARDFORK_1_32_TIME` keeps the far-future default,
 like HF31, which has to be scheduled no later than HF32 (`database::init_hardforks` refuses a
@@ -34,6 +34,14 @@ global properties), so it is unchanged before HF32 and covers 7 days after.
 force. Front ends that hard-code 2% or 5 days have to read `vote_power_reserve_rate` and
 `voting_mana_regeneration_seconds` instead.
 
+## The author reward split
+
+The reward fund is kept as three slices with a third of the inflow each, for the top 5% of the
+posts cashed out in the last 15 days, the next 15% and the other 80%. A post is paid from the
+slices it belongs to, in proportion to its claim, and no slice pays more per claim than 125% of
+what the whole fund would. The rule, its figures on real payouts and its limits are in
+`hf32-reward-split.md`.
+
 ## Upgrading a node
 
 The release changes the state layout (a field of the global properties, two NFT indexes), so a
@@ -42,7 +50,7 @@ before.
 
 ## Tests
 
-`tests/unit/tests/hf32_tests.cpp`: `voting_bar` (values before and after, the settling of a bar at
+`tests/unit/tests/hf32_tests.cpp`: `reward_slices` (see `hf32-reward-split.md`), `voting_bar` (values before and after, the settling of a bar at
 the fork, delegations returned before and after, the cost of a full and a 1% vote, the refill of a
 day, a rejected vote, a downvote taking the pool then the bar) and the NFT cases, `reserve_offer`
 included. `operation_tests.cpp` reads the refill time and the return period from the global

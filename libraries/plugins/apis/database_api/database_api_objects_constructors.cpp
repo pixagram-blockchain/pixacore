@@ -46,7 +46,17 @@ api_reward_fund_object::api_reward_fund_object( const reward_fund_object& o, con
   percent_content_rewards( o.get_percent_content_rewards() ),
   author_reward_curve( o.get_author_reward_curve() ),
   curation_reward_curve( o.get_curation_reward_curve() )
-{}
+{
+  const util::reward_slice_edges edges = util::get_reward_slice_edges( o.get_ranked_posts() );
+  for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+  {
+    slice_balances.emplace_back( o.get_slice_balances()[ j ], PIXA_SYMBOL );
+    slice_recent_claims.push_back( o.get_slice_recent_claims()[ j ] );
+    if( j + 1 < PIXA_REWARD_SLICES )
+      slice_edges.push_back( util::get_rshares_at_reward_position( edges[ j ] ) );
+  }
+  ranked_posts = fc::uint128_to_uint64( util::count_ranked_posts( o.get_ranked_posts() ) / PIXA_REWARD_HISTOGRAM_POST );
+}
 
 // api_witness_vote_object constructor
 api_witness_vote_object::api_witness_vote_object( const witness_vote_object& o, const database& db ):

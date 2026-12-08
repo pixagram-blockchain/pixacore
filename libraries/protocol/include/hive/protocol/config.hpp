@@ -272,6 +272,43 @@ using namespace hive::protocol::testnet_blockchain_configuration;
 #define PIXA_HF32_DELEGATION_RETURN_PERIOD         (7*24*60*60)   // 7 days, never shorter than the refill time
 
 /**
+ * Pixagram HF32: the author reward split (chain/util/reward_slices.hpp).
+ *
+ * The reward fund is kept as three slices. The posts that cashed out with votes in the last 15 days
+ * are ranked by net rshares: the top slice belongs to the PIXA_REWARD_SLICE_EDGE_UPPER highest ranked, the middle
+ * one to the posts down to PIXA_REWARD_SLICE_EDGE_LOWER, the bottom one to the rest. Each slice
+ * receives PIXA_REWARD_SLICE_SHARE_* of what the fund receives and pays its posts in proportion to
+ * their claim, with the author curve the fund had (convergent_linear). The posts of a slice can
+ * therefore never take more than its share, whatever their votes.
+ *
+ * The ranking is a histogram of those posts by the logarithm of their rshares, which
+ * fades like recent_claims: PIXA_REWARD_POSITION_UNIT positions per doubling of rshares,
+ * PIXA_REWARD_HISTOGRAM_BUCKET_WIDTH positions per bucket (a quarter of a doubling), one post
+ * counted as PIXA_REWARD_HISTOGRAM_POST. A post within half of PIXA_REWARD_SLICE_EDGE_WIDTH of an
+ * edge belongs to both of its slices, in 1 / PIXA_REWARD_WEIGHT_UNIT.
+ *
+ * PIXA_REWARD_SLICE_MAX_BOOST is the safeguard. Every post with a vote counts in the ranking, so
+ * posts carrying next to no votes can move the edges and empty a slice of the votes it held. No
+ * slice may therefore pay more per claim than this multiple of what the whole fund would pay
+ * (reward_balance / recent_claims); what it holds above that moves to the other slices. It is the
+ * most that splitting votes over many posts can ever earn, and equally the most that the posts
+ * below a whale are shielded by. See doc/hf32-reward-split.md for the figures behind 125%.
+ */
+#define PIXA_REWARD_SLICES                    (3)
+#define PIXA_REWARD_SLICE_EDGE_UPPER          (5 * HIVE_1_PERCENT)    // ranked posts above the upper edge
+#define PIXA_REWARD_SLICE_EDGE_LOWER          (20 * HIVE_1_PERCENT)   // ranked posts above the lower edge
+#define PIXA_REWARD_SLICE_SHARE_TOP           (1)                     // the fund is shared 1 : 1 : 1
+#define PIXA_REWARD_SLICE_SHARE_MIDDLE        (1)
+#define PIXA_REWARD_SLICE_SHARE_BOTTOM        (1)
+#define PIXA_REWARD_SLICE_MAX_BOOST           (125 * HIVE_1_PERCENT)  // of the fund-wide pay per claim
+#define PIXA_REWARD_POSITION_UNIT             (1024)                  // positions per doubling of rshares
+#define PIXA_REWARD_SLICE_EDGE_WIDTH          (PIXA_REWARD_POSITION_UNIT) // a soft edge spans one doubling
+#define PIXA_REWARD_WEIGHT_UNIT               (1024)
+#define PIXA_REWARD_HISTOGRAM_BUCKETS         (256)
+#define PIXA_REWARD_HISTOGRAM_BUCKET_WIDTH    (256)
+#define PIXA_REWARD_HISTOGRAM_POST            (1ull << 32)
+
+/**
  * Pixagram HF30: the payload length the flat custom_json / custom resource-credit cost was
  * calibrated for upstream (Hive's HIVE_CUSTOM_OP_DATA_MAX_LENGTH). Pixagram raised the cap to
  * 64 KiB but kept charging the same flat cost, so a maximum-size payload cost no more than a tiny

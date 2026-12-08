@@ -4,6 +4,7 @@
 #include <hive/chain/database_virtual_operations.hpp>
 #include <hive/chain/database_exceptions.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
+#include <hive/chain/detail/state/comment_object_multiindex.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/hardfork_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/feed_history_object_multiindex.hpp>
@@ -12,6 +13,7 @@
 #include <hive/chain/detail/state/witness_objects_multiindex.hpp>
 #include <hive/chain/witness_schedule.hpp>
 #include <hive/chain/util/manabar.hpp>
+#include <hive/chain/util/reward.hpp>
 
 #include <hive/chain/rc/rc_objects_multiindex.hpp>
 
@@ -601,6 +603,45 @@ void database::apply_hardfork( uint32_t hardfork )
         gpo.set_vote_power_reserve_rate( PIXA_HF32_VOTE_POWER_RATE );
         gpo.set_delegation_return_period( PIXA_HF32_DELEGATION_RETURN_PERIOD );
       } );
+
+      // The author reward split: from the next block on authors are paid from the slices of the
+      // reward fund (config.hpp, util/reward_slices.hpp). The author curve and its constant stay.
+      const auto& post_rf = get_reward_fund();
+      const auto& pending = get_index< comment_cashout_index, by_cashout_time >();
+      // The ranking starts from the posts waiting for their payout, with the votes they have now.
+      // It follows the payouts from here on and holds only paid-out posts after 15 days.
+      util::reward_histogram ranked;
+      for( const auto& post : pending )
+      {
+        if( post.get_net_rshares() > 0 )
+          ranked[ util::get_reward_bucket( post.get_net_rshares() ) ] += PIXA_REWARD_HISTOGRAM_POST;
+      }
+      const util::reward_slice_edges edges = util::get_reward_slice_edges( ranked );
+      // recent_claims is divided between the slices as the claims of those posts are, so that each
+      // slice starts with the pay per claim its share of the fund and its posts give it. With no
+      // post waiting it is divided like the fund, and every slice starts at the pay of the fund.
+      util::reward_slice_claims pending_claims;
+      for( const auto& post : pending )
+      {
+        if( post.get_net_rshares() > 0 )
+        {
+          const uint128_t claim = util::evaluate_reward_curve( post.get_net_rshares(), post_rf.get_author_reward_curve(), post_rf.get_content_constant() );
+          const util::reward_slice_claims parts = util::split_reward_claim( claim, util::get_reward_slice_weights( post.get_net_rshares(), edges ) );
+          for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+            pending_claims[ j ] += parts[ j ];
+        }
+      }
+      modify( post_rf, [&]( reward_fund_object& rfo )
+      {
+        rfo.access_ranked_posts() = ranked;
+        rfo.access_slice_recent_claims() = util::divide_reward_claims( rfo.get_recent_claims(), pending_claims );
+        util::reward_slice_amounts balances;
+        util::settle_reward_slices( balances, rfo.get_reward_balance().get_amount() );
+        rfo.access_slice_balances() = balances;
+      } );
+      ilog( "HF32: reward fund divided into slices ${b} with recent claims ${c}; edges at ${u} and ${l} rshares",
+        ( "b", post_rf.get_slice_balances() )( "c", post_rf.get_slice_recent_claims() )
+        ( "u", util::get_rshares_at_reward_position( edges[ 0 ] ) )( "l", util::get_rshares_at_reward_position( edges[ 1 ] ) ) );
     }
     break;
     default:

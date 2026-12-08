@@ -1,6 +1,7 @@
 #pragma once
 
 #include <hive/chain/util/asset.hpp>
+#include <hive/chain/util/reward_slices.hpp>
 
 #include <hive/protocol/asset.hpp>
 #include <hive/protocol/config.hpp>
@@ -30,9 +31,25 @@ struct comment_reward_context
   PXS_price          current_pixa_price;
   protocol::curve_id reward_curve = protocol::quadratic;
   uint128_t          content_constant = HIVE_CONTENT_CONSTANT_HF0;
+
+  // Hardfork 32: the reward comes from the slices of the fund (reward_slices.hpp). While sliced is
+  // set, total_reward_shares2 and total_reward_fund_pixa are not read; the three values below are
+  // the same for every post paid in a block.
+  bool                 sliced = false;
+  reward_slice_edges   slice_edges;     // where the slices meet, by the ranking at the start of the block
+  reward_slice_claims  slice_claims;    // recent claims of each slice, the posts of this block included
+  reward_slice_amounts slice_balance;   // what each slice holds before the payouts of this block
 };
 
 PIXA_asset get_rshare_reward( const comment_reward_context& ctx );
+
+/**
+ * The reward of a post by the slice it comes from, when ctx.sliced is set: its claim divided
+ * between the slices by its rank, each part paid from the balance of its slice. All zero when the
+ * sum is below the smallest payout; brought down in proportion when it is above max_pxs.
+ * get_rshare_reward returns the sum.
+ */
+reward_slice_amounts get_sliced_rshare_reward( const comment_reward_context& ctx );
 
 inline uint128_t get_content_constant_s()
 {
@@ -57,4 +74,8 @@ FC_REFLECT( hive::chain::util::comment_reward_context,
   (current_pixa_price)
   (reward_curve)
   (content_constant)
+  (sliced)
+  (slice_edges)
+  (slice_claims)
+  (slice_balance)
   )

@@ -1,17 +1,22 @@
 #ifdef IS_TEST_NET
 
-// Hardfork 32: native NFTs (nft_operation, libraries/chain/nft_evaluator.cpp) and the new voting bar
-// (database_hardfork.cpp, util/manabar.hpp, hf20_vote_evaluator).
+// Hardfork 32: native NFTs (nft_operation, libraries/chain/nft_evaluator.cpp), the new voting bar
+// (database_hardfork.cpp, util/manabar.hpp, hf20_vote_evaluator) and the author reward split
+// (util/reward_slices.cpp, database::process_comment_cashout).
 
 #include <boost/test/unit_test.hpp>
 
 #include <hive/chain/database.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
 #include <hive/chain/detail/state/comment_object_multiindex.hpp>
+#include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/nft_object_multiindex.hpp>
+#include <hive/chain/detail/state/reward_fund_object_multiindex.hpp>
 #include <hive/chain/detail/state/witness_objects_multiindex.hpp>
 #include <hive/chain/rc/resource_count.hpp>
 #include <hive/chain/rc/resource_sizes.hpp>
+#include <hive/chain/util/reward.hpp>
+#include <hive/chain/util/reward_slices.hpp>
 #include <hive/plugins/account_history_rocksdb/account_history_rocksdb_objects_multiindex.hpp>
 #include <hive/protocol/forward_impacted.hpp>
 
@@ -150,6 +155,23 @@ struct hf32_database_fixture : hardfork_database_fixture
   // the most recent operation of given type in the head block. The history plugin records the
   // operations of a transaction when its block is applied, not when the transaction is pushed, so
   // generate the block first.
+  // every operation of given type in the head block, in the order they were made
+  template< typename Op >
+  std::vector< Op > head_block_operations()
+  {
+    std::vector< Op > found;
+    const auto& ops = db->get_index< hive::plugins::account_history_rocksdb::volatile_operation_index, by_id >();
+    for( auto it = ops.begin(); it != ops.end(); ++it )
+    {
+      if( it->block != db->head_block_num() )
+        continue;
+      operation op = fc::raw::unpack_from_buffer< operation >( it->serialized_op );
+      if( op.which() == operation::tag< Op >::value )
+        found.push_back( op.get< Op >() );
+    }
+    return found;
+  }
+
   template< typename Op >
   fc::optional< Op > last_operation()
   {
@@ -1080,6 +1102,297 @@ BOOST_AUTO_TEST_CASE( resource_credits )
   BOOST_REQUIRE_EQUAL( sizes.vesting_delegation_expiration_hourly_size * 5 * 24, sizes.vesting_delegation_expiration_object_size );
   BOOST_REQUIRE_EQUAL( seven_days[ resource_state_bytes ] - five_days[ resource_state_bytes ],
     sizes.vesting_delegation_expiration_hourly_size * 2 * 24 );
+} FC_LOG_AND_RETHROW() }
+
+BOOST_AUTO_TEST_CASE( reward_slices )
+{ try {
+  BOOST_TEST_MESSAGE( "Testing: the author reward split of hardfork 32" );
+  using namespace hive::chain::util;
+  const uint64_t one_post = PIXA_REWARD_HISTOGRAM_POST;
+  auto amounts = []( int64_t top, int64_t middle, int64_t bottom )
+  {
+    reward_slice_amounts a;
+    a[ 0 ] = top; a[ 1 ] = middle; a[ 2 ] = bottom;
+    return a;
+  };
+  auto claims = []( uint64_t top, uint64_t middle, uint64_t bottom )
+  {
+    reward_slice_claims c;
+    c[ 0 ] = top; c[ 1 ] = middle; c[ 2 ] = bottom;
+    return c;
+  };
+  auto same = []( const reward_slice_amounts& a, int64_t top, int64_t middle, int64_t bottom )
+  {
+    return a[ 0 ] == top && a[ 1 ] == middle && a[ 2 ] == bottom;
+  };
+
+  // The expected values of this first part come from the reference model,
+  // doc/devs/reward_slices_reference.py.
+  BOOST_TEST_MESSAGE( "--- the position of a post: 1024 per doubling of its rshares, rising without a step" );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1 ), 0u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 2 ), 1024u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 3 ), 1536u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1024 ), 10240u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1536 ), 10752u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( 1'000'000'000 ), 30579u );
+  BOOST_REQUIRE_EQUAL( get_reward_position( std::numeric_limits< int64_t >::max() ), 64511u );
+  BOOST_REQUIRE_EQUAL( get_reward_bucket( 1'000'000'000 ), 119u );
+  BOOST_REQUIRE_EQUAL( get_rshares_at_reward_position( 0 ), 1 );
+  BOOST_REQUIRE_EQUAL( get_rshares_at_reward_position( 10752 ), 1536 );
+  BOOST_REQUIRE_EQUAL( get_rshares_at_reward_position( 30613 ), 1'017'643'008 );
+  BOOST_REQUIRE_EQUAL( get_rshares_at_reward_position( reward_position_end ), std::numeric_limits< int64_t >::max() );
+  HIVE_REQUIRE_THROW( get_reward_position( 0 ), fc::assert_exception );
+  for( int64_t r = 1; r < 4'000'000'000'000'000'000ll; r += r / 3 + 1 )
+  {
+    BOOST_REQUIRE( get_reward_position( r ) <= get_reward_position( r + r / 3 + 1 ) );
+    // the fewest rshares of a position reach it, and one less does not
+    const int64_t fewest = get_rshares_at_reward_position( get_reward_position( r ) );
+    BOOST_REQUIRE( fewest <= r );
+    BOOST_REQUIRE_EQUAL( get_reward_position( fewest ), get_reward_position( r ) );
+    BOOST_REQUIRE( fewest == 1 || get_reward_position( fewest - 1 ) < get_reward_position( r ) );
+  }
+
+  BOOST_TEST_MESSAGE( "--- the edges: read from the ranking, inside the bucket where the count is reached" );
+  reward_histogram ranked;
+  BOOST_REQUIRE_EQUAL( get_reward_slice_edges( ranked )[ 0 ], reward_position_end );
+  BOOST_REQUIRE_EQUAL( get_reward_slice_edges( ranked )[ 1 ], reward_position_end );
+  // while nothing is ranked every post is in the bottom slice
+  BOOST_REQUIRE_EQUAL( get_reward_slice_weights( std::numeric_limits< int64_t >::max(), get_reward_slice_edges( ranked ) )[ 2 ], uint32_t( PIXA_REWARD_WEIGHT_UNIT ) );
+  ranked[ 120 ] = 100 * one_post;
+  BOOST_REQUIRE_EQUAL( get_reward_slice_edges( ranked )[ 0 ], 30964u ); // 5 posts of 100 down from the top of the bucket
+  BOOST_REQUIRE_EQUAL( get_reward_slice_edges( ranked )[ 1 ], 30925u ); // 20 of 100
+  ranked[ 100 ] = 300 * one_post;
+  ranked[ 110 ] = 96 * one_post;
+  ranked[ 130 ] = 4 * one_post;
+  BOOST_REQUIRE( count_ranked_posts( ranked ) == fc::uint128_t( 500 ) * one_post );
+  const reward_slice_edges edges = get_reward_slice_edges( ranked );
+  BOOST_REQUIRE_EQUAL( edges[ 0 ], 30923u ); // 25 of 500: the 4 at the top and 21 of the next 100
+  BOOST_REQUIRE_EQUAL( edges[ 1 ], 30731u ); // 100 of 500
+
+  BOOST_TEST_MESSAGE( "--- a soft edge: half a doubling on either side, the parts add up" );
+  auto weights = [&]( int64_t rshares, uint32_t top, uint32_t middle, uint32_t bottom )
+  {
+    const reward_slice_weights w = get_reward_slice_weights( rshares, edges );
+    return w[ 0 ] == top && w[ 1 ] == middle && w[ 2 ] == bottom;
+  };
+  BOOST_REQUIRE( weights( 1'823'473'664, 1024, 0, 0 ) );   // half a doubling above the upper edge
+  BOOST_REQUIRE( weights( 1'286'602'752, 512, 192, 320 ) ); // on the upper edge, inside the lower one
+  BOOST_REQUIRE( weights( 1'190'133'760, 420, 192, 412 ) );
+  BOOST_REQUIRE( weights( 1'085'276'160, 320, 192, 512 ) ); // on the lower edge
+  BOOST_REQUIRE( weights( 911'736'832, 0, 192, 832 ) );     // half a doubling below the upper edge
+  BOOST_REQUIRE( weights( 764'936'192, 0, 0, 1024 ) );
+  BOOST_REQUIRE( weights( 1, 0, 0, 1024 ) );
+  for( int64_t r = 500'000'000; r < 3'000'000'000ll; r += 1'234'567 )
+  {
+    const reward_slice_weights below = get_reward_slice_weights( r, edges );
+    const reward_slice_weights above = get_reward_slice_weights( r + 1'234'567, edges );
+    BOOST_REQUIRE_EQUAL( below[ 0 ] + below[ 1 ] + below[ 2 ], uint32_t( PIXA_REWARD_WEIGHT_UNIT ) );
+    BOOST_REQUIRE( above[ 0 ] >= below[ 0 ] && above[ 2 ] <= below[ 2 ] ); // more votes never rank lower
+    BOOST_REQUIRE( above[ 0 ] - below[ 0 ] <= 4 );                           // and no part moves by a step
+  }
+  const reward_slice_claims split = split_reward_claim( 1'000'003, get_reward_slice_weights( 1'286'602'752, edges ) );
+  BOOST_REQUIRE( split[ 0 ] == 500'001 && split[ 1 ] == 187'500 && split[ 2 ] == 312'502 );
+
+  BOOST_TEST_MESSAGE( "--- the ledger of the slices: what the fund receives is divided 1 : 1 : 1" );
+  reward_slice_amounts ledger;
+  settle_reward_slices( ledger, 1000 );
+  BOOST_REQUIRE( same( ledger, 333, 333, 334 ) );
+  settle_reward_slices( ledger, 1001 );
+  BOOST_REQUIRE( same( ledger, 333, 333, 335 ) );
+  settle_reward_slices( ledger, 500 ); // only unit tests make a fund smaller
+  BOOST_REQUIRE( same( ledger, 166, 166, 168 ) );
+
+  BOOST_TEST_MESSAGE( "--- the safeguard: no slice pays more per claim than 125% of what the whole fund would" );
+  static_assert( PIXA_REWARD_SLICE_MAX_BOOST == 125 * HIVE_1_PERCENT, "The expected values below are for 125%" );
+  ledger = amounts( 1000, 1000, 1000 );
+  rebalance_reward_slices( ledger, claims( 100, 100, 100 ) ); // every slice pays what the fund pays: nothing moves
+  BOOST_REQUIRE( same( ledger, 1000, 1000, 1000 ) );
+  rebalance_reward_slices( ledger, claims( 600, 300, 100 ) ); // the bottom slice would pay 3.3 times the fund
+  BOOST_REQUIRE( same( ledger, 1500, 1125, 375 ) );
+  ledger = amounts( 400, 300, 300 );
+  rebalance_reward_slices( ledger, claims( 1, 1, 8 ) );
+  BOOST_REQUIRE( same( ledger, 125, 125, 750 ) );
+  ledger = amounts( 1000, 1000, 1000 );
+  rebalance_reward_slices( ledger, claims( 0, 0, 5 ) ); // claims in one slice only: it pays like the whole fund
+  BOOST_REQUIRE( same( ledger, 0, 0, 3000 ) );
+  ledger = amounts( 1000, 1000, 1000 );
+  rebalance_reward_slices( ledger, claims( 0, 0, 0 ) ); // nothing to measure against
+  BOOST_REQUIRE( same( ledger, 1000, 1000, 1000 ) );
+
+  BOOST_TEST_MESSAGE( "--- a post takes from each slice its part of the slice's claims" );
+  BOOST_REQUIRE( same( get_reward_from_slices( claims( 10, 0, 5 ), amounts( 900, 500, 700 ), claims( 30, 0, 50 ) ), 300, 0, 70 ) );
+  ledger = amounts( 10, 20, 30 );
+  scale_reward_slices( ledger, 31 );
+  BOOST_REQUIRE( same( ledger, 6, 10, 15 ) );
+  ledger = amounts( 1, 1, 1 );
+  scale_reward_slices( ledger, 2 );
+  BOOST_REQUIRE( same( ledger, 1, 1, 0 ) );
+  HIVE_REQUIRE_THROW( scale_reward_slices( ledger, 3 ), fc::assert_exception );
+  const reward_slice_claims by_pattern = divide_reward_claims( 1000, claims( 1, 1, 2 ) );
+  BOOST_REQUIRE( by_pattern[ 0 ] == 250 && by_pattern[ 1 ] == 250 && by_pattern[ 2 ] == 500 );
+  const reward_slice_claims by_shares = divide_reward_claims( 1000, claims( 0, 0, 0 ) );
+  BOOST_REQUIRE( by_shares[ 0 ] == 333 && by_shares[ 1 ] == 333 && by_shares[ 2 ] == 334 );
+  BOOST_REQUIRE( decay_reward_claims( 5 * 1'296'000, 3, 1'296'000 ) == 6'479'985 );
+  BOOST_REQUIRE( decay_reward_claims( 100, 1'296'001, 1'296'000 ) == 0 );
+  ranked = reward_histogram();
+  ranked[ 7 ] = 1'296'000;
+  decay_reward_histogram( ranked, 3, 1'296'000 );
+  BOOST_REQUIRE_EQUAL( ranked[ 7 ], 1'295'997u );
+
+  BOOST_TEST_MESSAGE( "--- before the hardfork the fund has no slices" );
+  ACTORS( PIXA_asset( 1'000'000 ), (alice)(bob)(carol) );
+  generate_block();
+  vest( "alice", PIXA_asset( 1'000'000'000 ) ); // a tenth of a full vote has to clear the dust deduction
+  set_price_feed( PXS_price( 1000, 1000 ) );
+  post_comment( "bob", "big", "title", "body", "pixelart", bob_post_key );
+  post_comment( "carol", "small", "title", "body", "pixelart", carol_post_key );
+  generate_block();
+  vote( "bob", "big", "alice", HIVE_100_PERCENT, alice_post_key );
+  vote( "carol", "small", "alice", 10 * HIVE_1_PERCENT, alice_post_key );
+  generate_block();
+
+  const reward_fund_object& fund = db->get_reward_fund();
+  const comment_cashout_object* big = db->find_comment_cashout( *db->get_comment( "bob", std::string( "big" ) ) );
+  const comment_cashout_object* small = db->find_comment_cashout( *db->get_comment( "carol", std::string( "small" ) ) );
+  BOOST_REQUIRE( big != nullptr && small != nullptr );
+  const int64_t big_rshares = big->get_net_rshares();
+  const int64_t small_rshares = small->get_net_rshares();
+  BOOST_REQUIRE( small_rshares > 0 && big_rshares > 8 * small_rshares ); // more than three doublings apart
+  const fc::time_point_sec cashout_time = big->get_cashout_time();
+  BOOST_REQUIRE( small->get_cashout_time() == cashout_time );
+  BOOST_REQUIRE_EQUAL( sum_reward_slices( fund.get_slice_balances() ), 0 );
+  BOOST_REQUIRE( count_ranked_posts( fund.get_ranked_posts() ) == 0 );
+
+  // a fund that has claims to divide
+  db_plugin->debug_update( []( database& chain )
+  {
+    chain.modify( chain.get_reward_fund(), [&]( reward_fund_object& rfo )
+    {
+      rfo.access_recent_claims() = 1'000'000'000ull;
+      rfo.access_last_update() = chain.head_block_time();
+    } );
+  } );
+  generate_block();
+  BOOST_REQUIRE_EQUAL( sum_reward_slices( fund.get_slice_balances() ), 0 );
+
+  activate();
+  BOOST_TEST_MESSAGE( "--- at the hardfork: the fund is divided, the posts waiting for their payout are ranked" );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_REWARD_SLICES ) );
+  BOOST_REQUIRE( fund.get_author_reward_curve() == convergent_linear );
+  BOOST_REQUIRE( fund.get_content_constant() == HIVE_CONTENT_CONSTANT_HF21 );
+  auto ledger_is_whole = [&]()
+  {
+    for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+      BOOST_REQUIRE( fund.get_slice_balances()[ j ] >= 0 );
+    BOOST_REQUIRE_EQUAL( sum_reward_slices( fund.get_slice_balances() ), fund.get_reward_balance().get_amount() );
+  };
+  ledger_is_whole();
+  // two posts, less what a block of fading took
+  const fc::uint128_t ranked_now = count_ranked_posts( fund.get_ranked_posts() );
+  BOOST_REQUIRE( ranked_now <= fc::uint128_t( 2 ) * one_post && ranked_now > fc::uint128_t( 2 ) * one_post - one_post / 1000 );
+  BOOST_REQUIRE( fund.get_ranked_posts()[ get_reward_bucket( big_rshares ) ] > 0 );
+  BOOST_REQUIRE( fund.get_ranked_posts()[ get_reward_bucket( small_rshares ) ] > 0 );
+  // the claims of the fund, divided as the claims of the two posts are: the big one straddles
+  // both edges, the small one is in the bottom slice
+  fc::uint128_t slice_claims = 0;
+  for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+  {
+    BOOST_REQUIRE( fund.get_slice_recent_claims()[ j ] > 0 );
+    slice_claims += fund.get_slice_recent_claims()[ j ];
+  }
+  const fc::uint128_t fund_claims = fund.get_recent_claims();
+  BOOST_REQUIRE( slice_claims >= fund_claims && slice_claims - fund_claims <= 8 ); // each fades on its own, rounded down
+  // no slice holds more than 125% of what its claims are of the whole
+  auto within_the_safeguard = [&]()
+  {
+    double all_claims = 0;
+    for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+      all_claims += double( fc::uint128_to_uint64( fund.get_slice_recent_claims()[ j ] ) );
+    for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+      BOOST_REQUIRE_LE( double( fund.get_slice_balances()[ j ] ),
+        1.25 * double( fund.get_reward_balance().get_amount() ) * double( fc::uint128_to_uint64( fund.get_slice_recent_claims()[ j ] ) ) / all_claims + 3 );
+  };
+  const reward_slice_edges live_edges = get_reward_slice_edges( fund.get_ranked_posts() );
+  BOOST_REQUIRE( live_edges[ 0 ] >= live_edges[ 1 ] );
+  BOOST_REQUIRE_EQUAL( live_edges[ 0 ] / PIXA_REWARD_HISTOGRAM_BUCKET_WIDTH, get_reward_bucket( big_rshares ) );
+  BOOST_REQUIRE_EQUAL( get_reward_slice_weights( small_rshares, live_edges )[ 2 ], uint32_t( PIXA_REWARD_WEIGHT_UNIT ) );
+  BOOST_REQUIRE( get_reward_slice_weights( big_rshares, live_edges )[ 0 ] > 0 );
+
+  BOOST_TEST_MESSAGE( "--- every block: what the fund receives goes to the slices" );
+  for( int i = 0; i < 5; ++i )
+  {
+    const int64_t before = fund.get_reward_balance().get_amount();
+    generate_block();
+    BOOST_REQUIRE( fund.get_reward_balance().get_amount() >= before );
+    ledger_is_whole();
+  }
+  // 30,000 PIXA more, so that both payouts are well above the smallest one the chain makes
+  db_plugin->debug_update( [=]( database& chain )
+  {
+    chain.modify( chain.get_dynamic_global_properties(), [&]( dynamic_global_property_object& gpo )
+    {
+      chain.modify( chain.get_reward_fund(), [&]( reward_fund_object& rfo )
+      {
+        temp_PIXA_balance issued = gpo.issue_PIXA( PIXA_asset( 30'000'000 ) );
+        rfo.access_reward_balance().transfer_from( issued );
+      } );
+    } );
+  } );
+  generate_block();
+  generate_block();
+  ledger_is_whole();
+  within_the_safeguard();
+  validate_database();
+
+  BOOST_TEST_MESSAGE( "--- the payout: both posts are paid from the slices, the ledger follows" );
+  generate_blocks( cashout_time - HIVE_BLOCK_INTERVAL );
+  ledger_is_whole();
+  const int64_t fund_before = fund.get_reward_balance().get_amount();
+  const fc::uint128_t ranked_before = count_ranked_posts( fund.get_ranked_posts() );
+  generate_block();
+  BOOST_REQUIRE( db->find_comment_cashout( *db->get_comment( "bob", std::string( "big" ) ) ) == nullptr );
+  const auto rewards = head_block_operations< comment_reward_operation >();
+  BOOST_REQUIRE_EQUAL( rewards.size(), 2u );
+  int64_t big_payout = 0;
+  int64_t small_payout = 0;
+  for( const auto& reward : rewards )
+    ( std::string( reward.author ) == "bob" ? big_payout : small_payout ) = reward.payout.amount.value; // PXS, at one PXS a PIXA
+  BOOST_REQUIRE( small_payout > 0 && big_payout > small_payout );
+  BOOST_REQUIRE( fund.get_reward_balance().get_amount() < fund_before );
+  ledger_is_whole();
+  // The safeguard, measured on the outcome: neither post was paid more than 125% of
+  // claim * reward_balance / recent claims (1% for the PIXA of the last block and rounding).
+  double all_claims = 0;
+  for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+    all_claims += double( fc::uint128_to_uint64( fund.get_slice_recent_claims()[ j ] ) );
+  const double fund_pays = double( fund_before ) / all_claims;
+  const double big_claim = double( fc::uint128_to_uint64( evaluate_reward_curve( big_rshares, convergent_linear, HIVE_CONTENT_CONSTANT_HF21 ) ) );
+  const double small_claim = double( fc::uint128_to_uint64( evaluate_reward_curve( small_rshares, convergent_linear, HIVE_CONTENT_CONSTANT_HF21 ) ) );
+  BOOST_REQUIRE_LE( double( small_payout ), 1.25 * small_claim * fund_pays * 1.01 );
+  BOOST_REQUIRE_LE( double( big_payout ), 1.25 * big_claim * fund_pays * 1.01 );
+  // and together they were paid what the whole fund pays for their claims, give or take the same
+  BOOST_REQUIRE_GE( double( big_payout + small_payout ), 0.75 * ( big_claim + small_claim ) * fund_pays );
+  // both posts joined the ranking for the blocks to come
+  BOOST_REQUIRE( count_ranked_posts( fund.get_ranked_posts() ) > ranked_before + one_post );
+  validate_database();
+
+  BOOST_TEST_MESSAGE( "--- a fund changed by hand is followed by its slices at the next block" );
+  db_plugin->debug_update( [=]( database& chain )
+  {
+    chain.modify( chain.get_dynamic_global_properties(), [&]( dynamic_global_property_object& gpo )
+    {
+      chain.modify( chain.get_reward_fund(), [&]( reward_fund_object& rfo )
+      {
+        temp_PIXA_balance half;
+        rfo.access_reward_balance().transfer_to( half, PIXA_asset( rfo.get_reward_balance().get_amount() / 2 ) );
+        gpo.burn_PIXA( half );
+      } );
+    } );
+  } );
+  generate_block();
+  generate_block();
+  ledger_is_whole();
+  validate_database();
 } FC_LOG_AND_RETHROW() }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -394,6 +394,13 @@ void database::process_comment_cashout()
   PIXA_asset reward_balance_snapshot;
   temp_PIXA_balance reward_balance;
 
+  // Hardfork 32: authors are paid from the slices of the fund (util/reward_slices.hpp). They are
+  // kept in local variables like the fund itself and written back after the payouts.
+  const bool sliced = has_hardfork( HIVE_HARDFORK_1_32_REWARD_SLICES );
+  util::reward_slice_amounts slice_balances;
+  util::reward_slice_claims slice_claims;
+  std::vector< uint32_t > ranked_buckets; // the posts cashed out in this block, ranked from the next one on
+
   if( has_hardfork( HIVE_HARDFORK_0_17__774 ) )
   {
     // Decay recent rshares
@@ -406,6 +413,15 @@ void database::process_comment_cashout()
       else
         decay_time = HIVE_RECENT_RSHARES_DECAY_TIME_HF17;
 
+      if( sliced )
+      {
+        // the claims of the slices and the ranking fade with the claims of the fund
+        const int64_t elapsed = ( _now - rfo.get_last_update() ).to_seconds();
+        for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+          rfo.access_slice_recent_claims()[ j ] = util::decay_reward_claims( rfo.get_slice_recent_claims()[ j ], elapsed, decay_time.to_seconds() );
+        util::decay_reward_histogram( rfo.access_ranked_posts(), elapsed, decay_time.to_seconds() );
+      }
+
       if( ( _now - rfo.get_last_update() ) <= decay_time )
         rfo.access_recent_claims() -= ( rfo.get_recent_claims() * ( _now - rfo.get_last_update() ).to_seconds() ) / decay_time.to_seconds();
       else
@@ -417,6 +433,17 @@ void database::process_comment_cashout()
 
     recent_claims = rf.get_recent_claims();
     reward_balance_snapshot = reward_balance.as_asset();
+
+    if( sliced )
+    {
+      // what the fund received since the last block is divided between the slices
+      slice_balances = rf.get_slice_balances();
+      util::settle_reward_slices( slice_balances, reward_balance_snapshot.get_amount() );
+      slice_claims = rf.get_slice_recent_claims();
+      // the edges come from the ranking as the last block left it, so the order of the payouts
+      // of this block changes nothing
+      ctx.slice_edges = util::get_reward_slice_edges( rf.get_ranked_posts() );
+    }
   }
   else
   {
@@ -436,11 +463,30 @@ void database::process_comment_cashout()
     while( _current != cidx.end() && _current->get_cashout_time() <= _now )
     {
       if( _current->get_net_rshares() > 0 )
-        recent_claims += util::evaluate_reward_curve( _current->get_net_rshares(), rf.get_author_reward_curve(), rf.get_content_constant() );
+      {
+        const uint128_t claim = util::evaluate_reward_curve( _current->get_net_rshares(), rf.get_author_reward_curve(), rf.get_content_constant() );
+        recent_claims += claim;
+        if( sliced )
+        {
+          const util::reward_slice_claims parts = util::split_reward_claim( claim,
+            util::get_reward_slice_weights( _current->get_net_rshares(), ctx.slice_edges ) );
+          for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+            slice_claims[ j ] += parts[ j ];
+        }
+      }
       ++_current;
     }
 
     _current = cidx.begin();
+  }
+
+  if( sliced )
+  {
+    // no slice pays more per claim than PIXA_REWARD_SLICE_MAX_BOOST of what the whole fund would
+    util::rebalance_reward_slices( slice_balances, slice_claims );
+    ctx.sliced = true;
+    ctx.slice_claims = slice_claims;
+    ctx.slice_balance = slice_balances;
   }
 
   bool forward_curation_remainder = !has_hardfork( HIVE_HARDFORK_0_20__1877 );
@@ -464,9 +510,26 @@ void database::process_comment_cashout()
       ctx.total_reward_fund_pixa = reward_balance_snapshot;
 
       const comment_object& _comment = get_comment( *_current );
+      const PIXA_asset fund_before = reward_balance.as_asset();
       cashout_comment_helper( ctx, reward_balance, _comment, *_current,
         find_comment_cashout_ex( _comment ), forward_curation_remainder );
       ++count;
+
+      if( sliced && _current->get_net_rshares() > 0 )
+      {
+        // every post that cashes out with votes is ranked, paid or not
+        ranked_buckets.push_back( util::get_reward_bucket( _current->get_net_rshares() ) );
+        // What left the fund is charged to the slices the reward was computed from. ctx still
+        // describes this post; unclaimed curation rewards stay in their slices.
+        const int64_t taken = ( fund_before - reward_balance.as_asset() ).get_amount();
+        if( taken > 0 )
+        {
+          util::reward_slice_amounts parts = util::get_sliced_rshare_reward( ctx );
+          util::scale_reward_slices( parts, std::min( taken, util::sum_reward_slices( parts ) ) );
+          for( uint32_t j = 0; j < PIXA_REWARD_SLICES; ++j )
+            slice_balances[ j ] -= parts[ j ];
+        }
+      }
 
       if( has_hardfork( HIVE_HARDFORK_0_19 ) )
       {
@@ -506,6 +569,13 @@ void database::process_comment_cashout()
     if( has_hardfork( HIVE_HARDFORK_0_17__774 ) )
       rfo.access_recent_claims() = recent_claims;
     rfo.access_reward_balance().transfer_from( reward_balance );
+    if( sliced )
+    {
+      rfo.access_slice_balances() = slice_balances;
+      rfo.access_slice_recent_claims() = slice_claims;
+      for( uint32_t bucket : ranked_buckets )
+        rfo.access_ranked_posts()[ bucket ] += PIXA_REWARD_HISTOGRAM_POST;
+    }
   } );
 }
 

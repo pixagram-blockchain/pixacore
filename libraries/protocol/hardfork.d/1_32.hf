@@ -1,7 +1,7 @@
 #ifndef HIVE_HARDFORK_1_32
 #define HIVE_HARDFORK_1_32 32
 
-// Native NFT marketplace, and the new voting bar.
+// Native NFT marketplace, the new voting bar, and the author reward split.
 //
 // A root post can be minted as an NFT by its author with nft_operation, which takes the operation
 // number 37 that reset_account_operation used to hold as a placeholder. The same operation lists an
@@ -14,6 +14,13 @@
 // (15% a day) instead of 5 days, and a removed delegation returns after 7 days instead of 5. The
 // refill time becomes the global property voting_mana_regeneration_seconds; the hardfork brings every
 // bar up to date at the old rate first, then writes the three values (database_hardfork.cpp).
+//
+// The author reward split: the reward fund is kept as three slices with a third of the inflow each,
+// for the top 5% of the posts cashed out in the last 15 days, the next 15% and the other 80%. Inside
+// a slice posts are paid in proportion to their claim, as before, and no slice pays more per claim
+// than 125% of what the whole fund would. The hardfork divides the balance and the recent claims of
+// the fund between the slices and ranks the posts waiting for their payout (config.hpp,
+// chain/util/reward_slices.hpp, database_hardfork.cpp).
 //
 // Hardforks are applied in order, so hardfork 31 (see 1_31.hf) has to be scheduled no later than this
 // one: set HIVE_HARDFORK_1_31_TIME and HIVE_HARDFORK_1_32_TIME together when the rollout date is agreed.
@@ -34,4 +41,6 @@
 #define HIVE_HARDFORK_1_32_NFT (HIVE_HARDFORK_1_32)
 // full vote 3% of the bar, refill 15% a day, delegations return after 7 days (values set at the fork)
 #define HIVE_HARDFORK_1_32_VOTING_BAR (HIVE_HARDFORK_1_32)
+// authors are paid from three slices of the reward fund, by the rank of their post (set up at the fork)
+#define HIVE_HARDFORK_1_32_REWARD_SLICES (HIVE_HARDFORK_1_32)
 #endif

@@ -1,6 +1,7 @@
 #pragma once
 #include <hive/chain/hive_fwd.hpp>
 #include <hive/chain/util/balance.hpp>
+#include <hive/chain/util/reward_slices.hpp>
 #include <hive/protocol/config.hpp>
 #include <hive/protocol/misc_utilities.hpp>
 #include <hive/chain/hive_object_types.hpp>
@@ -38,6 +39,14 @@ public:
   protocol::curve_id get_author_reward_curve() const { return author_reward_curve; }
   protocol::curve_id get_curation_reward_curve() const { return curation_reward_curve; }
 
+  // Hardfork 32: the slices authors are paid from (util/reward_slices.hpp); all zero before it.
+  // The balances are a ledger of reward_balance, not PIXA of their own: they add up to it after
+  // every block processed since the hardfork.
+  const util::reward_slice_amounts& get_slice_balances() const { return slice_balances; }
+  const util::reward_slice_claims& get_slice_recent_claims() const { return slice_recent_claims; }
+  // posts cashed out recently by bucket of their position, fading like recent_claims
+  const util::reward_histogram& get_ranked_posts() const { return ranked_posts; }
+
   // reward fund is never removed so this routine should never be called
   void check_on_remove() const
   {
@@ -49,6 +58,9 @@ public:
   HIVE_balance& access_reward_balance() { return reward_balance; }
   uint128_t& access_recent_claims() { return recent_claims; }
   time_point_sec& access_last_update() { return last_update; }
+  util::reward_slice_amounts& access_slice_balances() { return slice_balances; }
+  util::reward_slice_claims& access_slice_recent_claims() { return slice_recent_claims; }
+  util::reward_histogram& access_ranked_posts() { return ranked_posts; }
 
 // only changed during hardfork:
 
@@ -68,6 +80,9 @@ private:
   uint16_t                percent_content_rewards = HIVE_100_PERCENT;
   protocol::curve_id      author_reward_curve = protocol::curve_id::quadratic;
   protocol::curve_id      curation_reward_curve = protocol::curve_id::bounded_curation;
+  util::reward_slice_amounts slice_balances;
+  util::reward_slice_claims  slice_recent_claims;
+  util::reward_histogram     ranked_posts;
 
   CHAINBASE_UNPACK_CONSTRUCTOR( reward_fund_object );
 };
@@ -85,4 +100,7 @@ FC_REFLECT( hive::chain::reward_fund_object,
         (percent_content_rewards)
         (author_reward_curve)
         (curation_reward_curve)
+        (slice_balances)
+        (slice_recent_claims)
+        (ranked_posts)
       )

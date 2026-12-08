@@ -78,6 +78,14 @@ struct api_reward_fund_object
   uint16_t                percent_content_rewards = 0;
   protocol::curve_id      author_reward_curve = protocol::quadratic;
   protocol::curve_id      curation_reward_curve = protocol::quadratic;
+  // Hardfork 32: the slices authors are paid from, the top slice first. The balances add up to
+  // reward_balance; a post is paid balance * claim / recent_claims by each slice it belongs to.
+  // slice_edges are the net rshares at which two slices meet, the upper edge first; a post within
+  // a factor of sqrt( 2 ) of an edge belongs to both slices. All zero before the hardfork.
+  vector< asset >         slice_balances;
+  vector< uint128_t >     slice_recent_claims;
+  vector< int64_t >       slice_edges;
+  uint64_t                ranked_posts = 0; // posts in the ranking the edges are read from
 };
 
 struct api_witness_vote_object
@@ -696,6 +704,7 @@ FC_REFLECT( hive::plugins::database_api::api_reward_fund_object,
           (id)(name)(reward_balance)(recent_claims)(last_update)(content_constant)
           (percent_curation_rewards)(percent_content_rewards)(author_reward_curve)
           (curation_reward_curve)
+          (slice_balances)(slice_recent_claims)(slice_edges)(ranked_posts)
         )
 
 FC_REFLECT( hive::plugins::database_api::api_witness_vote_object,
