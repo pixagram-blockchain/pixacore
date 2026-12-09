@@ -1,0 +1,158 @@
+# Builds the node and runs the C++ unit tests on GitHub's own runners.
+#
+#   node        mainnet build of hived and cli_wallet (the release configuration), kept as an artifact
+#   unit-tests  testnet build of chain_test and plugin_test, then every suite of both
+#
+# The Python functional tests (tests/python) are not run here: they need the test tools, a block log
+# and far more time than a hosted runner gives. The GitLab pipeline (.gitlab-ci.yaml) describes them.
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["doc/**", "**/*.md"]
+  pull_request:
+    paths-ignore: ["doc/**", "**/*.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # ccache: paths relative to the checkout, so that a cache made by one run is hit by the next
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_NOHASHDIR: "true"
+  CCACHE_MAXSIZE: 2G
+  # Packages of scripts/setup_ubuntu.sh --dev that the C++ build uses
+  BUILD_PACKAGES: >-
+    build-essential cmake ninja-build ccache git pkg-config autoconf automake libtool perl python3 python3-jinja2
+    libboost-all-dev libssl-dev libbz2-dev libsnappy-dev libzstd-dev zlib1g-dev libreadline-dev libncurses-dev
+    liburing-dev xxd zopfli
+
+jobs:
+  node:
+    name: Node (mainnet build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Check out the sources and their submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0 # the build writes `git describe --tags` into the binary
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $BUILD_PACKAGES
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-mainnet-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-mainnet-
+
+      - name: Configure
+        run: cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build hived and cli_wallet
+        run: |
+          ccache --zero-stats
+          ninja -C build -j "$(nproc)" hived cli_wallet
+          ccache --show-stats
+
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-mainnet-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Check the binaries
+        run: |
+          build/programs/hived/hived --version | tee hived-version.json
+          grep -q '"node_type":"mainnet"' hived-version.json
+          build/programs/cli_wallet/cli_wallet --help > /dev/null
+
+      - name: Keep the binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixacore-mainnet-${{ github.sha }}
+          path: |
+            build/programs/hived/hived
+            build/programs/cli_wallet/cli_wallet
+            hived-version.json
+          retention-days: 14
+          if-no-files-found: error
+
+  unit-tests:
+    name: Unit tests (testnet build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Check out the sources and their submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $BUILD_PACKAGES parallel
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-testnet-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-testnet-
+
+      - name: Configure
+        run: cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DBUILD_HIVE_TESTNET=ON
+
+      - name: Build chain_test and plugin_test
+        run: |
+          ccache --zero-stats
+          # the largest test sources take about 3 GB of memory each to compile: three at a time on a 16 GB runner
+          ninja -C build -j 3 chain_test plugin_test
+          ccache --show-stats
+
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-testnet-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: chain_test, every suite
+        # 30 minutes a suite: the longest takes 4 on two cores, and a suite that hangs still ends
+        run: ./scripts/run_chain_tests_parallel.sh build/tests/unit/chain_test "$(nproc)" 1800
+
+      - name: plugin_test, every suite
+        if: success() || failure()
+        run: ./scripts/run_plugin_tests.sh build/tests/unit/plugin_test
+
+      - name: Summary
+        if: always()
+        run: python3 scripts/ci-helpers/unit_test_summary.py build/tests/unit | tee -a "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Keep the test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-logs-${{ github.sha }}
+          path: |
+            build/tests/unit/chain_test_results.xml
+            build/tests/unit/chain_test_parallel.log
+            build/tests/unit/chain_test_list.txt
+            build/tests/unit/chain_test_logs/
+            build/tests/unit/plugin_test_results.xml
+            build/tests/unit/plugin_test.log
+          retention-days: 14
+          if-no-files-found: warn
