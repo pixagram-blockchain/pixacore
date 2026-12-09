@@ -588,7 +588,8 @@ struct api_reward_fund_object
     percent_curation_rewards( r.percent_curation_rewards ),
     percent_content_rewards( r.percent_content_rewards ),
     author_reward_curve( r.author_reward_curve ),
-    curation_reward_curve( r.curation_reward_curve )
+    curation_reward_curve( r.curation_reward_curve ),
+    author_reward_ceiling( r.author_reward_ceiling )
   {}
 
   reward_fund_id_type     id;
@@ -601,6 +602,7 @@ struct api_reward_fund_object
   uint16_t                percent_content_rewards = 0;
   protocol::curve_id      author_reward_curve = protocol::linear;
   protocol::curve_id      curation_reward_curve = protocol::square_root;
+  uint128_t               author_reward_ceiling = 0; // hardfork 32, see database_api
 };
 
 struct api_escrow_object
@@ -1161,6 +1163,7 @@ FC_REFLECT( hive::plugins::condenser_api::api_reward_fund_object,
         (percent_content_rewards)
         (author_reward_curve)
         (curation_reward_curve)
+        (author_reward_ceiling)
       )
 
 FC_REFLECT( hive::plugins::condenser_api::api_escrow_object,

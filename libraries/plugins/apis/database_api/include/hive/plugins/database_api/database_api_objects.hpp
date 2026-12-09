@@ -78,6 +78,10 @@ struct api_reward_fund_object
   uint16_t                percent_content_rewards = 0;
   protocol::curve_id      author_reward_curve = protocol::quadratic;
   protocol::curve_id      curation_reward_curve = protocol::quadratic;
+  // Hardfork 32: the ceiling of the capped_quadratic author curve, in net rshares of a post.
+  // With c the ceiling and r the net rshares of a post, its claim is r * min( r + c / 20, c ) / c
+  // and its payout claim * reward_balance / recent_claims. Zero before the hardfork.
+  uint128_t               author_reward_ceiling = 0;
 };
 
 struct api_witness_vote_object
@@ -695,7 +699,7 @@ FC_REFLECT(hive::plugins::database_api::api_commment_cashout_info,
 FC_REFLECT( hive::plugins::database_api::api_reward_fund_object,
           (id)(name)(reward_balance)(recent_claims)(last_update)(content_constant)
           (percent_curation_rewards)(percent_content_rewards)(author_reward_curve)
-          (curation_reward_curve)
+          (curation_reward_curve)(author_reward_ceiling)
         )
 
 FC_REFLECT( hive::plugins::database_api::api_witness_vote_object,

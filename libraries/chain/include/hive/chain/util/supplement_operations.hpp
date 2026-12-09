@@ -40,7 +40,7 @@ struct supplement_operations_visitor
     if( total_r2 > 0 )
     {
       PIXA_asset reward_pixa = rf.get_reward_balance();
-      uint128_t vshares = chain::util::evaluate_reward_curve( cashout->get_net_rshares(), rf.get_author_reward_curve(), rf.get_content_constant() );
+      uint128_t vshares = chain::util::evaluate_reward_curve( cashout->get_net_rshares(), rf.get_author_reward_curve(), rf.get_author_curve_constant() );
 
       PXS_asset reward_pxs( 0 );
       if( !exchange_rate.is_null() )

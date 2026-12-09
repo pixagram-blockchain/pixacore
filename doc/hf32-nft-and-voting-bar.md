@@ -34,11 +34,16 @@ global properties), so it is unchanged before HF32 and covers 7 days after.
 force. Front ends that hard-code 2% or 5 days have to read `vote_power_reserve_rate` and
 `voting_mana_regeneration_seconds` instead.
 
+## The author reward curve
+
+Authors are paid by `capped_quadratic`: a vote is worth more the more votes its post has, up to a
+ceiling that follows recent votes. See [hf32-reward-curve.md](hf32-reward-curve.md).
+
 ## Upgrading a node
 
-The release changes the state layout (a field of the global properties, two NFT indexes), so a
-node replays or loads a snapshot made by the new version. The blocks before the fork replay as
-before.
+The release changes the state layout (a field of the global properties, two NFT indexes, the vote
+histogram of the reward fund), so a node replays or loads a snapshot made by the new version. The
+blocks before the fork replay as before.
 
 ## Tests
 
@@ -46,4 +51,4 @@ before.
 the fork, delegations returned before and after, the cost of a full and a 1% vote, the refill of a
 day, a rejected vote, a downvote taking the pool then the bar) and the NFT cases, `reserve_offer`
 included. `operation_tests.cpp` reads the refill time and the return period from the global
-properties instead of the 5-day macro.
+properties instead of the 5-day macro. The case `reward_ceiling` covers the author reward curve.

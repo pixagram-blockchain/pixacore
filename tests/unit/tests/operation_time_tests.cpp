@@ -361,7 +361,7 @@ BOOST_AUTO_TEST_CASE( recent_claims_decay )
     push_transaction( tx, alice_post_key );
 
     auto alice_vshares = util::evaluate_reward_curve( db->find_comment_cashout( *db->get_comment( "alice", string( "test" ) ) )->get_net_rshares(),
-      post_rf.get_author_reward_curve(), post_rf.get_content_constant() );
+      post_rf.get_author_reward_curve(), post_rf.get_author_curve_constant() );
 
     generate_blocks( 5 );
 
@@ -380,7 +380,7 @@ BOOST_AUTO_TEST_CASE( recent_claims_decay )
 
     auto bob_cashout_time = db->find_comment_cashout( *db->get_comment( "bob", string( "test" ) ) )->get_cashout_time();
     auto bob_vshares = util::evaluate_reward_curve( db->find_comment_cashout( *db->get_comment( "bob", string( "test" ) ) )->get_net_rshares(),
-      post_rf.get_author_reward_curve(), post_rf.get_content_constant() );
+      post_rf.get_author_reward_curve(), post_rf.get_author_curve_constant() );
 
     generate_block();
 

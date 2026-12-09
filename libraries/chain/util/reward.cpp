@@ -2,6 +2,9 @@
 #include <hive/chain/util/reward.hpp>
 #include <hive/chain/util/uint256.hpp>
 
+#include <algorithm>
+#include <limits>
+
 namespace hive { namespace chain { namespace util {
 
 PIXA_asset get_rshare_reward( const comment_reward_context& ctx )
@@ -67,6 +70,25 @@ uint128_t evaluate_reward_curve( const uint128_t& rshares, const protocol::curve
       {
         const uint128_t& s = var1;
         result = rshares / fc::uint128_approx_sqrt( rshares + 2 * s );
+      }
+      break;
+    case protocol::capped_quadratic:
+      {
+        // Steem's first curve, r * ( r + 2s ), with 2s = PIXA_REWARD_FLOOR of the ceiling, and never
+        // more than r * ceiling; divided by the ceiling, so that the claim is in rshares like the
+        // claims it replaces. A vote is worth the floor on the smallest post, more with every vote
+        // the post has, and 1 from ( 100% - floor ) of the ceiling on. No ceiling yet: linear.
+        const uint128_t& ceiling = var1;
+        if( ceiling == 0 )
+          result = rshares;
+        else
+        {
+          const uint128_t floor = ( ceiling * PIXA_REWARD_FLOOR ) / HIVE_100_PERCENT;
+          const uint128_t per_vote = std::min( rshares + floor, ceiling );
+          const u256 claim = ( to256( rshares ) * to256( per_vote ) ) / to256( ceiling ); // at most rshares
+          const u256 low_bits( std::numeric_limits< uint64_t >::max() );
+          result = fc::to_uint128( u256( claim >> 64 ).convert_to< uint64_t >(), u256( claim & low_bits ).convert_to< uint64_t >() );
+        }
       }
       break;
   }

@@ -272,6 +272,30 @@ using namespace hive::protocol::testnet_blockchain_configuration;
 #define PIXA_HF32_DELEGATION_RETURN_PERIOD         (7*24*60*60)   // 7 days, never shorter than the refill time
 
 /**
+ * Pixagram HF32: the author reward curve, curve_id::capped_quadratic (chain/util/reward.cpp,
+ * chain/util/reward_ceiling.hpp, doc/hf32-reward-curve.md).
+ *
+ * It is the first curve Steem had, claim = r * ( r + 2s ), with a ceiling: a vote is worth more the
+ * more votes its post has, from PIXA_REWARD_FLOOR of the ceiling on the smallest post up to the
+ * ceiling, and no more than that however many votes a post gets. Curation keeps its curve and
+ * HIVE_CONTENT_CONSTANT_HF21.
+ *
+ * The ceiling follows the chain. The level is the size of a post (net rshares) above which
+ * PIXA_REWARD_ANCHOR_SHARE of the votes of the last 15 days sit, a single post counting for at most
+ * PIXA_REWARD_ANCHOR_POST_LIMIT levels; the ceiling is PIXA_REWARD_CEILING of the level. The votes
+ * are kept as a histogram by the logarithm of the size of their post, which fades like
+ * recent_claims: PIXA_REWARD_POSITION_UNIT positions per doubling of rshares and
+ * PIXA_REWARD_HISTOGRAM_BUCKET_WIDTH positions per bucket.
+ */
+#define PIXA_REWARD_FLOOR                     (5 * HIVE_1_PERCENT)     // of the ceiling: a vote on the smallest post
+#define PIXA_REWARD_CEILING                   (290 * HIVE_1_PERCENT)   // of the level
+#define PIXA_REWARD_ANCHOR_SHARE              (50 * HIVE_1_PERCENT)    // of the recent votes are on posts above the level
+#define PIXA_REWARD_ANCHOR_POST_LIMIT         (4)                      // levels one post counts for at most
+#define PIXA_REWARD_POSITION_UNIT             (1024)                   // positions per doubling of rshares
+#define PIXA_REWARD_HISTOGRAM_BUCKETS         (256)
+#define PIXA_REWARD_HISTOGRAM_BUCKET_WIDTH    (256)
+
+/**
  * Pixagram HF30: the payload length the flat custom_json / custom resource-credit cost was
  * calibrated for upstream (Hive's HIVE_CUSTOM_OP_DATA_MAX_LENGTH). Pixagram raised the cap to
  * 64 KiB but kept charging the same flat cost, so a maximum-size payload cost no more than a tiny
