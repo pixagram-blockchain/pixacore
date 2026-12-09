@@ -1108,7 +1108,7 @@ BOOST_AUTO_TEST_CASE( reward_ceiling )
 { try {
   BOOST_TEST_MESSAGE( "Testing: the author reward curve of hardfork 31" );
   using namespace hive::chain::util;
-  static_assert( PIXA_REWARD_FLOOR == 5 * HIVE_1_PERCENT && PIXA_REWARD_CEILING == 290 * HIVE_1_PERCENT &&
+  static_assert( PIXA_REWARD_FLOOR == 30 * HIVE_1_PERCENT && PIXA_REWARD_CEILING == 290 * HIVE_1_PERCENT &&
     PIXA_REWARD_ANCHOR_SHARE == 50 * HIVE_1_PERCENT && PIXA_REWARD_ANCHOR_POST_LIMIT == 4,
     "The expected values of this test are for these settings" );
   const int64_t most = std::numeric_limits< int64_t >::max();
@@ -1120,27 +1120,29 @@ BOOST_AUTO_TEST_CASE( reward_ceiling )
 
   // The expected values of this first part come from the reference model,
   // doc/devs/reward_ceiling_reference.py.
-  BOOST_TEST_MESSAGE( "--- the curve: a vote is worth 5% of the ceiling on the smallest post, more with every vote, never more than the ceiling" );
+  BOOST_TEST_MESSAGE( "--- the curve: a vote is worth 30% of the ceiling on the smallest post, more with every vote, never more than the ceiling" );
   BOOST_REQUIRE_EQUAL( claim( 12'345, 0 ), 12'345u ); // no ceiling yet: every vote counts in full
   BOOST_REQUIRE_EQUAL( claim( 1, 1'000'000 ), 0u );
-  BOOST_REQUIRE_EQUAL( claim( 19, 1'000'000 ), 0u );
-  BOOST_REQUIRE_EQUAL( claim( 20, 1'000'000 ), 1u );
-  BOOST_REQUIRE_EQUAL( claim( 1'000, 1'000'000 ), 51u );             // 1,000 * ( 1,000 + 50,000 ) / 1,000,000
-  BOOST_REQUIRE_EQUAL( claim( 100'000, 1'000'000 ), 15'000u );
-  BOOST_REQUIRE_EQUAL( claim( 949'999, 1'000'000 ), 949'998u );
-  BOOST_REQUIRE_EQUAL( claim( 950'000, 1'000'000 ), 950'000u );      // from 95% of the ceiling on a vote counts in full
-  BOOST_REQUIRE_EQUAL( claim( 950'001, 1'000'000 ), 950'001u );
+  BOOST_REQUIRE_EQUAL( claim( 3, 1'000'000 ), 0u );
+  BOOST_REQUIRE_EQUAL( claim( 4, 1'000'000 ), 1u );
+  BOOST_REQUIRE_EQUAL( claim( 1'000, 1'000'000 ), 301u );            // 1,000 * ( 1,000 + 300,000 ) / 1,000,000
+  BOOST_REQUIRE_EQUAL( claim( 100'000, 1'000'000 ), 40'000u );
+  BOOST_REQUIRE_EQUAL( claim( 699'999, 1'000'000 ), 699'998u );
+  BOOST_REQUIRE_EQUAL( claim( 700'000, 1'000'000 ), 700'000u );      // from 70% of the ceiling on a vote counts in full
+  BOOST_REQUIRE_EQUAL( claim( 700'001, 1'000'000 ), 700'001u );
   BOOST_REQUIRE_EQUAL( claim( 2'000'000, 1'000'000 ), 2'000'000u );  // and no more than that, however big the post
   BOOST_REQUIRE_EQUAL( claim( 7, 1 ), 7u );
-  BOOST_REQUIRE_EQUAL( claim( 7, 19 ), 2u );                         // a ceiling too small to have a floor
+  BOOST_REQUIRE_EQUAL( claim( 2, 3 ), 1u );                          // a ceiling too small to have a floor
+  BOOST_REQUIRE_EQUAL( claim( 7, 3 ), 7u );
+  BOOST_REQUIRE_EQUAL( claim( 7, 19 ), 4u );                         // 7 * ( 7 + 5 ) / 19
   BOOST_REQUIRE_EQUAL( claim( 30, 19 ), 30u );
   BOOST_REQUIRE_EQUAL( claim( most, uint64_t( most ) ), uint64_t( most ) );
   BOOST_REQUIRE_EQUAL( claim( most, 1 ), uint64_t( most ) );
   BOOST_REQUIRE_EQUAL( claim( most, uint64_t( most / 2 ) ), uint64_t( most ) );
-  BOOST_REQUIRE_EQUAL( claim( most / 3, uint64_t( most ) ), 1'178'541'982'486'999'130ull );
-  for( uint64_t ceiling : { 1ull, 19ull, 1'000'000ull, 1'736'340'000ull, 4'000'000'000'000'000'000ull } )
+  BOOST_REQUIRE_EQUAL( claim( most / 3, uint64_t( most ) ), 1'947'156'318'891'563'781ull );
+  for( uint64_t ceiling : { 1ull, 3ull, 19ull, 1'000'000ull, 1'736'340'000ull, 4'000'000'000'000'000'000ull } )
   {
-    const uint64_t floor = ceiling / 20;
+    const uint64_t floor = fc::uint128_to_uint64( ( fc::uint128_t( ceiling ) * PIXA_REWARD_FLOOR ) / HIVE_100_PERCENT );
     for( int64_t r = 1; r < 4'000'000'000'000'000'000ll; r += r / 3 + 1 )
     {
       const uint64_t whole = claim( r, ceiling );
@@ -1381,14 +1383,15 @@ BOOST_AUTO_TEST_CASE( reward_ceiling )
     BOOST_REQUIRE_CLOSE( double( paid[ post.first ] ),
       double( paid[ "mallory" ] ) * double( claim( post.second, ceiling ) ) / double( claim( huge, ceiling ) ), 1.0 );
   }
-  // so a vote on the post everybody voted for is worth more than twice a vote on a post with one vote,
-  // which is worth more than twice a vote on the post with a tenth of a vote; and never twenty times more
+  // so a vote on the post everybody voted for is worth about one and a half times a vote on a post with
+  // one vote, which is worth nearly twice a vote on the post with a tenth of a vote; and the vote worth
+  // the least is never worth less than the floor, 30% of the vote worth the most
   const double per_vote_huge = double( paid[ "mallory" ] ) / double( huge );
   const double per_vote_own = double( paid[ "alice" ] ) / double( own );
   const double per_vote_tiny = double( paid[ "trent" ] ) / double( tiny );
-  BOOST_REQUIRE( per_vote_huge > 2 * per_vote_own );
-  BOOST_REQUIRE( per_vote_own > 2 * per_vote_tiny );
-  BOOST_REQUIRE( per_vote_huge < 20 * per_vote_tiny );
+  BOOST_REQUIRE( per_vote_huge > 1.4 * per_vote_own );
+  BOOST_REQUIRE( per_vote_own > 1.7 * per_vote_tiny );
+  BOOST_REQUIRE( per_vote_tiny * HIVE_100_PERCENT > per_vote_huge * PIXA_REWARD_FLOOR );
   validate_database();
 
   BOOST_TEST_MESSAGE( "--- the next block reads its ceiling from the posts just paid" );

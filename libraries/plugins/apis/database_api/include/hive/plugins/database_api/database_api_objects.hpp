@@ -79,7 +79,7 @@ struct api_reward_fund_object
   protocol::curve_id      author_reward_curve = protocol::quadratic;
   protocol::curve_id      curation_reward_curve = protocol::quadratic;
   // Hardfork 31: the ceiling of the capped_quadratic author curve, in net rshares of a post.
-  // With c the ceiling and r the net rshares of a post, its claim is r * min( r + c / 20, c ) / c
+  // With c the ceiling and r the net rshares of a post, its claim is r * min( r + 3c / 10, c ) / c
   // and its payout claim * reward_balance / recent_claims. Zero before the hardfork.
   uint128_t               author_reward_ceiling = 0;
 };

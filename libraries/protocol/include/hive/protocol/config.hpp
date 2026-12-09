@@ -287,7 +287,7 @@ using namespace hive::protocol::testnet_blockchain_configuration;
  * recent_claims: PIXA_REWARD_POSITION_UNIT positions per doubling of rshares and
  * PIXA_REWARD_HISTOGRAM_BUCKET_WIDTH positions per bucket.
  */
-#define PIXA_REWARD_FLOOR                     (5 * HIVE_1_PERCENT)     // of the ceiling: a vote on the smallest post
+#define PIXA_REWARD_FLOOR                     (30 * HIVE_1_PERCENT)    // of the ceiling: a vote on the smallest post
 #define PIXA_REWARD_CEILING                   (290 * HIVE_1_PERCENT)   // of the level
 #define PIXA_REWARD_ANCHOR_SHARE              (50 * HIVE_1_PERCENT)    // of the recent votes are on posts above the level
 #define PIXA_REWARD_ANCHOR_POST_LIMIT         (4)                      // levels one post counts for at most

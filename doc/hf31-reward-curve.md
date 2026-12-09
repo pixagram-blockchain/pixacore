@@ -15,19 +15,19 @@ voting bar (`hf31-nft-and-voting-bar.md`); mainnet time: Monday, 21 December 202
 With `r` the net rshares of a post and `c` the ceiling:
 
 ```
-claim = r * min( r + c / 20, c ) / c          (claim = r while c is 0)
+claim = r * min( r + 3c / 10, c ) / c         (claim = r while c is 0)
 ```
 
 This is the curve Steem started with in 2016, `r * ( r + 2s )`, with two bounds:
 
-- **A floor.** `2s` is 5% of the ceiling, so a vote on the smallest post is worth 5% of a vote on
+- **A floor.** `2s` is 30% of the ceiling, so a vote on the smallest post is worth 30% of a vote on
   the biggest one, not nothing.
-- **A ceiling.** From 95% of `c` on, every vote counts in full, and no more than that. The first
+- **A ceiling.** From 70% of `c` on, every vote counts in full, and no more than that. The first
   curve had no upper bound, so the account with the most votes took the fund by voting for itself;
   that is why Steem dropped it in 2017 (HF19, `linear`).
 
-Between the two, pay per vote grows in a straight line with the votes of the post: twice the
-votes, about twice the pay per vote, four times the payout. The claim is divided by `c`, so it
+Between the two, pay per vote grows in a straight line with the votes of the post, from 30% of a
+full vote to a full vote. The claim is divided by `c`, so it
 stays in rshares like the claims it replaces.
 
 The ceiling is not a constant. Every block:
@@ -54,13 +54,17 @@ values in Python.
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `PIXA_REWARD_FLOOR` | 5% | what a vote on the smallest post is worth, of a vote at the ceiling |
+| `PIXA_REWARD_FLOOR` | 30% | what a vote on the smallest post is worth, of a vote at the ceiling |
 | `PIXA_REWARD_CEILING` | 290% | the ceiling, of the level |
 | `PIXA_REWARD_ANCHOR_SHARE` | 50% | recent votes on posts above the level |
 | `PIXA_REWARD_ANCHOR_POST_LIMIT` | 4 | levels a single post counts for at most |
 | `PIXA_REWARD_HISTOGRAM_BUCKETS`, `_BUCKET_WIDTH`, `PIXA_REWARD_POSITION_UNIT` | 256, 256, 1024 | four buckets per doubling, 64 doublings |
 
 Changing any of them takes a hardfork.
+
+The floor sets how the fund is divided between the best posts and the rest. On the replay below,
+5% pays the top 3% of posts 45% of the fund and the bottom 80% of posts 8.5%; 30% pays them 34% and
+16%; 60% pays them 26% and 22%. 30% is the value at which the top 3% receive a third.
 
 ## What it does on real payouts
 
@@ -69,41 +73,41 @@ The figures replay the 7,003 posts that cashed out with votes in the 15 days bef
 steady state, with the rule of the node in whole numbers. The smallest payout was left out.
 
 The level settles at 29,900 PXP of votes and the ceiling at 86,800 PXP. A vote counts in full from
-82,500 PXP on, which 65 of the 7,003 posts reach.
+60,800 PXP on, which 153 of the 7,003 posts reach.
 
-| Votes of the post (PXP) | 100 | 1,000 | 5,000 | 10,000 | 30,000 | 50,000 | 82,500 and more |
+| Votes of the post (PXP) | 100 | 1,000 | 5,000 | 10,000 | 30,000 | 50,000 | 60,800 and more |
 |---|---|---|---|---|---|---|---|
-| A vote is worth | 5.1% | 6.2% | 10.8% | 16.5% | 39.6% | 62.6% | 100% |
+| A vote is worth | 30.1% | 31.2% | 35.8% | 41.5% | 64.6% | 87.6% | 100% |
 
 Share of the fund by rank of the post:
 
 | | Top 1% | 1–3% | 3–10% | 10–20% | 20–40% | 40–100% |
 |---|---|---|---|---|---|---|
 | Until HF31 | 10.7 | 12.5 | 27.3 | 21.7 | 18.3 | 9.5 |
-| From HF31 | 23.4 | 21.8 | 31.4 | 14.9 | 6.9 | 1.6 |
+| From HF31 | 15.9 | 18.4 | 31.5 | 18.2 | 11.5 | 4.6 |
 
-The top 3% of posts receive 45.2% of the fund (23.2% until HF31), the next 17% receive 46.3%
-(49.0%) and the other 80% receive 8.5% (27.8%). 531 posts are paid more than today. The post at
-the 1% rank is paid 2.2 times what it is paid today, the one at 3% 1.6 times, at 10% 0.9 times, at
-20% half, and the median post 0.18 times.
+The top 3% of posts receive 34.2% of the fund (23.2% until HF31), the next 17% receive 49.7%
+(49.0%) and the other 80% receive 16.1% (27.8%). 603 posts are paid more than today. The post at
+the 1% rank is paid 1.5 times what it is paid today, the one at 3% 1.4 times, at 10% the same, at
+20% 0.7 times, and the median post 0.49 times.
 
 ## Large holders and cheap posts
 
 | On the same data | Share of all votes | Share of the fund | |
 |---|---|---|---|
-| One account, all its votes on one post | 2% | 4.7% | 2.34 times its votes |
-| | 10% | 20.4% | 2.04 times |
-| | 25% | 42.2% | 1.69 times |
-| | 50% | 67.3% | 1.35 times |
-| One account, its votes on 20 posts | 10% | 20.0% | 2.00 times |
-| Votes split over 4,863 posts of 300 PXP | 2% | 0.2% | 0.12 times |
-| 140,000 posts of 10 PXP | 1.9% | 0.2% | 0.10 times |
+| One account, all its votes on one post | 2% | 3.1% | 1.57 times its votes |
+| | 10% | 14.7% | 1.47 times |
+| | 25% | 33.0% | 1.32 times |
+| | 50% | 58.1% | 1.16 times |
+| One account, its votes on 20 posts | 10% | 14.4% | 1.44 times |
+| Votes split over 4,863 posts of 300 PXP | 2% | 0.9% | 0.45 times |
+| 140,000 posts of 10 PXP | 1.9% | 0.8% | 0.44 times |
 
-A large holder who votes for its own post is paid about twice its votes, where it is paid once
-today; under the first Steem curve, on the same data, 2% of the votes took 43.6% of the fund and
-10% took 95%. The ceiling is what bounds it: above the ceiling a vote is worth one vote. Splitting
-votes over many small posts loses nine tenths, and empty posts move neither the level nor the
-fund. What is left to the chain is the downvote, whose pool is unchanged.
+A large holder who votes for its own post is paid about one and a half times its votes, where it
+is paid once today; under the first Steem curve, on the same data, 2% of the votes took 43.6% of
+the fund and 10% took 95%. The ceiling is what bounds it: above the ceiling a vote is worth one
+vote. Splitting votes over many small posts loses more than half, and empty posts do not move the
+level. What is left to the chain is the downvote, whose pool is unchanged.
 
 ## State and API
 
@@ -117,11 +121,11 @@ what the author curve is evaluated with.
 `capped_quadratic`.
 
 **A front end or an indexer that estimates a pending payout has to apply the curve.** The estimate
-`rshares * reward_balance / recent_claims` is right only for a post at the ceiling and up to 20
+`rshares * reward_balance / recent_claims` is right only for a post at the ceiling and up to 3.3
 times too high for a small one. With `c = author_reward_ceiling`:
 
 ```
-claim  = c == 0 ? rshares : rshares * min( rshares + c / 20, c ) / c      (whole numbers, rounded down)
+claim  = c == 0 ? rshares : rshares * min( rshares + 3c / 10, c ) / c     (whole numbers, rounded down)
 payout = claim * reward_balance / recent_claims                           (in PIXA, then at the feed price)
 ```
 
@@ -144,12 +148,12 @@ Posts are paid by the new curve from the next block on, whenever they were writt
 
 ## Known limits
 
-- **It rewards piling on.** A vote on a post near the ceiling moves up to 20 times the reward of a
+- **It rewards piling on.** A vote on a post near the ceiling moves up to 3.3 times the reward of a
   vote on a post nobody has seen yet, for the author and, through the 40%, for the curators. That
-  is the point of the curve, and it is also what makes a vote for one's own big post pay twice.
-  Downvotes are the only counterweight.
-- **Most posts are paid much less.** The median post is paid 0.18 times what it is paid today.
-  With the smallest payout of 0.020 PXS, at the price of the replay, 27% of the posts with votes
+  is the point of the curve, and it is also what makes a vote for one's own big post pay one and a
+  half times. Downvotes are the only counterweight.
+- **Most posts are paid less.** The median post is paid 0.49 times what it is paid today.
+  With the smallest payout of 0.020 PXS, at the price of the replay, 33% of the posts with votes
   are paid at all, down from 40%.
 - **Whoever holds about half of all votes moves the level**, and with it the ceiling. Below that,
   the limit of four levels per post holds it.

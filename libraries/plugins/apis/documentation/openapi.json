@@ -23377,7 +23377,7 @@
                     "author_reward_ceiling": {
                         "$ref": "#/components/schemas/hive_int",
                         "example": "1736340000",
-                        "description": "Hardfork 31: the ceiling of the capped_quadratic author reward curve, in net rshares of a post. The claim of a post with r net rshares is r * min( r + ceiling / 20, ceiling ) / ceiling, or r while the ceiling is 0. Zero before the hardfork."
+                        "description": "Hardfork 31: the ceiling of the capped_quadratic author reward curve, in net rshares of a post. The claim of a post with r net rshares is r * min( r + 3 * ceiling / 10, ceiling ) / ceiling, or r while the ceiling is 0. Zero before the hardfork."
                     },
                     "author_reward_curve": {
                         "type": "string",

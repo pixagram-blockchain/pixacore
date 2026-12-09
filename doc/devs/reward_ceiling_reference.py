@@ -17,7 +17,7 @@ BUCKETS = 256  # 64 doublings
 ANCHOR_SHARE = 5000  # the level has this much of the recent votes above it, in 1/10000
 ANCHOR_POST_LIMIT = 4  # a post counts in the histogram for at most this many times the level
 CEILING = 29000  # the ceiling, in 1/10000 of the level
-FLOOR = 500  # what a vote on the smallest post is worth, in 1/10000 of the ceiling
+FLOOR = 3000  # what a vote on the smallest post is worth, in 1/10000 of the ceiling
 
 
 def position(rshares):
