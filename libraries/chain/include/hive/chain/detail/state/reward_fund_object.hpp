@@ -39,7 +39,7 @@ public:
   protocol::curve_id get_author_reward_curve() const { return author_reward_curve; }
   protocol::curve_id get_curation_reward_curve() const { return curation_reward_curve; }
 
-  // Hardfork 32: the ceiling of the capped_quadratic author curve, in net rshares of a post, and
+  // Hardfork 31: the ceiling of the capped_quadratic author curve, in net rshares of a post, and
   // the votes of the posts cashed out recently it is read from (util/reward_ceiling.hpp). The
   // ceiling is set at every block; both are zero before the hardfork.
   const uint128_t& get_author_reward_ceiling() const { return author_reward_ceiling; }

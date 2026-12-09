@@ -1,6 +1,6 @@
 #ifdef IS_TEST_NET
 
-// Hardfork 32: native NFTs (nft_operation, libraries/chain/nft_evaluator.cpp), the new voting bar
+// Hardfork 31: native NFTs (nft_operation, libraries/chain/nft_evaluator.cpp), the new voting bar
 // (database_hardfork.cpp, util/manabar.hpp, hf20_vote_evaluator) and the author reward curve
 // (util/reward.cpp, util/reward_ceiling.cpp, database::process_comment_cashout).
 
@@ -44,10 +44,10 @@ static_assert( nft_action::tag< nft_mint >::value == 0 && nft_action::tag< nft_l
 
 namespace
 {
-struct hf32_database_fixture : hardfork_database_fixture
+struct hf31_pixa_database_fixture : hardfork_database_fixture
 {
-  hf32_database_fixture()
-    : hardfork_database_fixture( database_fixture::shared_file_size_small, HIVE_HARDFORK_1_31 )
+  hf31_pixa_database_fixture()
+    : hardfork_database_fixture( database_fixture::shared_file_size_small, HIVE_HARDFORK_1_30 )
   {
     generate_block();
   }
@@ -56,9 +56,9 @@ struct hf32_database_fixture : hardfork_database_fixture
   {
     // A direct set_hardfork in a pending session is undone by generate_block.
     // Replay this activation in the debug transaction committed by that block.
-    db_plugin->debug_update( []( database& chain ) { chain.set_hardfork( HIVE_HARDFORK_1_32 ); } );
+    db_plugin->debug_update( []( database& chain ) { chain.set_hardfork( HIVE_HARDFORK_1_31 ); } );
     generate_block();
-    BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_NFT ) );
+    BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_NFT ) );
   }
 
   nft_operation mint( const std::string& account, const std::string& permlink, uint16_t royalty = 0,
@@ -200,7 +200,7 @@ const std::string longest_license()
 }
 }
 
-BOOST_FIXTURE_TEST_SUITE( hf32_tests, hf32_database_fixture )
+BOOST_FIXTURE_TEST_SUITE( hf31_pixa_tests, hf31_pixa_database_fixture )
 
 BOOST_AUTO_TEST_CASE( nothing_changes_before_the_hardfork )
 { try {
@@ -209,9 +209,9 @@ BOOST_AUTO_TEST_CASE( nothing_changes_before_the_hardfork )
   post_comment( "alice", "art", "title", "body", "pixelart", alice_post_key );
   generate_block();
 
-  BOOST_REQUIRE( !db->has_hardfork( HIVE_HARDFORK_1_32_NFT ) );
+  BOOST_REQUIRE( !db->has_hardfork( HIVE_HARDFORK_1_31_NFT ) );
   HIVE_REQUIRE_ASSERT( push_transaction( mint( "alice", "art" ), alice_private_key ),
-    "_db.has_hardfork( HIVE_HARDFORK_1_32_NFT ) && \"nft_operation\"" );
+    "_db.has_hardfork( HIVE_HARDFORK_1_31_NFT ) && \"nft_operation\"" );
   BOOST_REQUIRE( db->find_nft( account_name_type( "alice" ), "art" ) == nullptr );
 
   // a post can still be edited and deleted as before
@@ -781,7 +781,7 @@ BOOST_AUTO_TEST_CASE( voting_bar )
 
   activate();
   BOOST_TEST_MESSAGE( "--- after it: 3% per full vote, 6 days 16 hours to refill, 7 days to return lent stake" );
-  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_VOTING_BAR ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_VOTING_BAR ) );
   BOOST_REQUIRE_EQUAL( gpo.get_voting_mana_regeneration_seconds(), 576'000u );
   BOOST_REQUIRE_EQUAL( gpo.get_vote_power_reserve_rate(), 5u );
   BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), 604'800u );
@@ -805,7 +805,7 @@ BOOST_AUTO_TEST_CASE( voting_bar )
     delegate_vest( "eve", "dave", lent, eve_private_key );
     generate_block();
     delegate_vest( "eve", "dave", VEST_asset( 0 ), eve_private_key );
-    const fc::time_point_sec late_return = db->head_block_time() + fc::seconds( PIXA_HF32_DELEGATION_RETURN_PERIOD );
+    const fc::time_point_sec late_return = db->head_block_time() + fc::seconds( PIXA_HF31_DELEGATION_RETURN_PERIOD );
     BOOST_REQUIRE_EQUAL( returns.size(), 2u );
     BOOST_REQUIRE( ( ++returns.begin() )->get_expiration_time() == late_return );
     generate_block();
@@ -1087,7 +1087,7 @@ BOOST_AUTO_TEST_CASE( resource_credits )
   BOOST_REQUIRE_EQUAL( reserve_offer_cost[ resource_state_bytes ], withdraw_cost[ resource_state_bytes ] ); // the transaction only
   BOOST_REQUIRE_EQUAL( reserve_sale_cost[ resource_state_bytes ], offer_cost[ resource_state_bytes ] );
 
-  // a removed delegation is held for the return period in force: 5 days, then 7 from hardfork 32
+  // a removed delegation is held for the return period in force: 5 days, then 7 from hardfork 31
   signed_transaction removal;
   delegate_vesting_shares_operation undelegate;
   undelegate.delegator = "alice";
@@ -1097,7 +1097,7 @@ BOOST_AUTO_TEST_CASE( resource_credits )
   removal.set_expiration( db->head_block_time() + HIVE_MAX_TIME_UNTIL_EXPIRATION );
   count_resources_result five_days, seven_days;
   count_resources( removal, fc::raw::pack_size( removal ), five_days, db->head_block_time(), true, HIVE_DELEGATION_RETURN_PERIOD_HF20 );
-  count_resources( removal, fc::raw::pack_size( removal ), seven_days, db->head_block_time(), true, PIXA_HF32_DELEGATION_RETURN_PERIOD );
+  count_resources( removal, fc::raw::pack_size( removal ), seven_days, db->head_block_time(), true, PIXA_HF31_DELEGATION_RETURN_PERIOD );
   const state_object_size_info sizes;
   BOOST_REQUIRE_EQUAL( sizes.vesting_delegation_expiration_hourly_size * 5 * 24, sizes.vesting_delegation_expiration_object_size );
   BOOST_REQUIRE_EQUAL( seven_days[ resource_state_bytes ] - five_days[ resource_state_bytes ],
@@ -1106,7 +1106,7 @@ BOOST_AUTO_TEST_CASE( resource_credits )
 
 BOOST_AUTO_TEST_CASE( reward_ceiling )
 { try {
-  BOOST_TEST_MESSAGE( "Testing: the author reward curve of hardfork 32" );
+  BOOST_TEST_MESSAGE( "Testing: the author reward curve of hardfork 31" );
   using namespace hive::chain::util;
   static_assert( PIXA_REWARD_FLOOR == 5 * HIVE_1_PERCENT && PIXA_REWARD_CEILING == 290 * HIVE_1_PERCENT &&
     PIXA_REWARD_ANCHOR_SHARE == 50 * HIVE_1_PERCENT && PIXA_REWARD_ANCHOR_POST_LIMIT == 4,
@@ -1319,7 +1319,7 @@ BOOST_AUTO_TEST_CASE( reward_ceiling )
   decay_vote_histogram( waiting, HIVE_BLOCK_INTERVAL, decay_seconds );
 
   activate();
-  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_REWARD_CEILING ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_REWARD_CEILING ) );
   BOOST_REQUIRE( fund.get_author_reward_curve() == capped_quadratic );
   BOOST_REQUIRE( fund.get_curation_reward_curve() == convergent_square_root ); // curation keeps its curve
   BOOST_REQUIRE( fund.get_content_constant() == HIVE_CONTENT_CONSTANT_HF21 ); // and its constant

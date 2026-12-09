@@ -1,8 +1,8 @@
-"""Reference model of the author reward curve of hardfork 32 (doc/hf32-reward-curve.md).
+"""Reference model of the author reward curve of hardfork 31 (doc/hf31-reward-curve.md).
 
 Whole-number arithmetic only, written to match libraries/chain/util/reward_ceiling.cpp and the
 capped_quadratic case of evaluate_reward_curve step for step. The expected values of the
-reward_ceiling case in tests/unit/tests/hf32_tests.cpp come from this file. A front end can use
+reward_ceiling case in tests/unit/tests/hf31_pixa_tests.cpp come from this file. A front end can use
 claim() with the fund's author_reward_ceiling to estimate a payout:
 payout = claim * reward_balance / recent_claims.
 """

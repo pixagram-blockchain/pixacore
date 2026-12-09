@@ -7862,7 +7862,7 @@ BOOST_AUTO_TEST_CASE( delegate_vesting_shares_apply )
     auto end = db->get_index< vesting_delegation_expiration_index, by_id >().end();
     auto& gpo = db->get_dynamic_global_properties();
 
-    BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), db->has_hardfork( HIVE_HARDFORK_1_32_VOTING_BAR ) ? PIXA_HF32_DELEGATION_RETURN_PERIOD : HIVE_DELEGATION_RETURN_PERIOD_HF20 );
+    BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), db->has_hardfork( HIVE_HARDFORK_1_31_VOTING_BAR ) ? PIXA_HF31_DELEGATION_RETURN_PERIOD : HIVE_DELEGATION_RETURN_PERIOD_HF20 );
 
     BOOST_REQUIRE( exp_obj != end );
     BOOST_REQUIRE_EQUAL( exp_obj->get_delegator(), sam_id );

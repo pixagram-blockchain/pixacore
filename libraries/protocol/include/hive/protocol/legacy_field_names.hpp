@@ -6,7 +6,7 @@ namespace hive { namespace protocol {
 
 /**
  * Operation fields that hold PXS or PIXA amounts are named after Pixa (percent_pxs, reward_pixa,
- * pxs_amount, ...). Up to hardfork 32 the node named them as Hive does (percent_hbd, reward_hive,
+ * pxs_amount, ...). Up to release 1.30 the node named them as Hive does (percent_hbd, reward_hive,
  * hbd_amount, ...), so JSON written for older nodes is still read.
  *
  * When `in` (an operation in either JSON form) holds one of the old names, `out` receives a copy that

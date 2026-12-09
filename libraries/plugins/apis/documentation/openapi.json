@@ -16712,7 +16712,7 @@
                     },
                     "voting_mana_regeneration_seconds": {
                         "type": "integer",
-                        "description": "Seconds an empty voting bar takes to refill: 432000 (5 days) until hardfork 32, 576000 (6 days 16 hours, 15% a day) after. A full vote costs 86400 / (vote_power_reserve_rate * voting_mana_regeneration_seconds) of the bar."
+                        "description": "Seconds an empty voting bar takes to refill: 432000 (5 days) until hardfork 31, 576000 (6 days 16 hours, 15% a day) after. A full vote costs 86400 / (vote_power_reserve_rate * voting_mana_regeneration_seconds) of the bar."
                     }
                 },
                 "required": [
@@ -23377,7 +23377,7 @@
                     "author_reward_ceiling": {
                         "$ref": "#/components/schemas/hive_int",
                         "example": "1736340000",
-                        "description": "Hardfork 32: the ceiling of the capped_quadratic author reward curve, in net rshares of a post. The claim of a post with r net rshares is r * min( r + ceiling / 20, ceiling ) / ceiling, or r while the ceiling is 0. Zero before the hardfork."
+                        "description": "Hardfork 31: the ceiling of the capped_quadratic author reward curve, in net rshares of a post. The claim of a post with r net rshares is r * min( r + ceiling / 20, ceiling ) / ceiling, or r while the ceiling is 0. Zero before the hardfork."
                     },
                     "author_reward_curve": {
                         "type": "string",

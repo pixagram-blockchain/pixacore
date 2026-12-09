@@ -87,7 +87,7 @@ enum object_type
   rc_usage_bucket_object_type,
   rc_stats_object_type,
   rc_expired_delegation_object_type,
-  // HF32 (native NFTs) - appended so that no existing type id moves
+  // HF31 (native NFTs) - appended so that no existing type id moves
   nft_object_type,
   nft_edition_object_type,
 };

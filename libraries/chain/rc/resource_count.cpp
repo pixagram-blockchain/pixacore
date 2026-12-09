@@ -323,7 +323,7 @@ struct count_operation_visitor
   {
     if( op.vesting_shares.amount > 0 )
       state_bytes_count += _w.delegate_vesting_shares_size;
-    else //the removed delegation is held for the return period: 5 days until HF32, 7 days after
+    else //the removed delegation is held for the return period: 5 days until HF31, 7 days after
       state_bytes_count += _w.vesting_delegation_expiration_hourly_size * _delegation_return_hours;
     execution_time_count += _e.delegate_vesting_shares_time;
   }

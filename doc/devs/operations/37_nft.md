@@ -2,7 +2,7 @@
 
 ## 1. Description
 
-The operation of the native NFT feature (hardfork 32). An NFT is a root post that its author minted;
+The operation of the native NFT feature (hardfork 31). An NFT is a root post that its author minted;
 it is identified by the post, `author/permlink`, and exists in 1 to 10,000 copies (editions)
 numbered from 1. Each copy has exactly one owner. The read APIs write `@author/permlink/0` for the
 NFT and `@author/permlink/N` for copy N. Prices, royalties and the mint fee are in PXS.
@@ -63,7 +63,7 @@ Active
 
 ## 4.  Operation preconditions
 
-\- hardfork 32 is active.
+\- hardfork 31 is active.
 
 \- nft\_mint: the post exists, is a root post of {account} and was not minted before; {editions} is
 1 to 10,000; {royalty} is at most 2500; {license} is UTF-8 and at most 72 KiB; {fee} is exactly

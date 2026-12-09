@@ -1561,10 +1561,10 @@ BOOST_AUTO_TEST_CASE( chain_object_checksum )
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::rc_usage_bucket_object>(dtds), "64fed99b3018ca29394f48592aec3a0a2a04ff28" );
 
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::comment_cashout_object>(dtds), "47baada6e5ccde8d078fcc71fc63b89b42a65e03" );
-  //HF32: voting_mana_regeneration_seconds
+  //HF31: voting_mana_regeneration_seconds
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::dynamic_global_property_object>(dtds), "a8c523a293d7e262b39a573f16ead78232fbb1d6" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::rc_stats_object>(dtds), "5ecebd9e709ff9f511dc2600e72c071e022223ca" );
-  //HF32: native NFTs
+  //HF31: native NFTs
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::nft_object>(dtds), "12c274e137b9694f2094f7203f4fe8af2f870686" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::nft_edition_object>(dtds), "a185481eb9963ab41fc8d07982af2f2e14bf1ac3" );
 

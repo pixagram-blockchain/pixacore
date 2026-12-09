@@ -12,7 +12,7 @@
 #include <hive/protocol/version.hpp>
 #include <set>
 
-/// Every build supports hardfork 32. Mainnet activated HF30 on 2026-10-07 12:00:00 UTC at block 949330.
-/// HF31 (upstream Hive's HF29 features, see 1_31.hf) and HF32 (native NFTs, see 1_32.hf) keep a
-/// far-future default time on mainnet until their rollout is scheduled, so neither can activate before.
-#define HIVE_NUM_HARDFORKS 32
+/// Every build supports hardfork 31. Mainnet activated HF30 on 2026-10-07 12:00:00 UTC at block 949330.
+/// HF31 (upstream Hive's HF29 features, native NFTs, the voting bar and the author reward curve, see
+/// 1_31.hf) is scheduled on mainnet for 2026-12-21 12:00:00 UTC.
+#define HIVE_NUM_HARDFORKS 31

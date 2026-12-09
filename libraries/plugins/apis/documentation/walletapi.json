@@ -5612,7 +5612,7 @@
           "voting_mana_regeneration_seconds": {
             "type": "integer",
             "example": 576000,
-            "description": "Seconds an empty voting bar takes to refill (432000 until hardfork 32, 576000 after)"
+            "description": "Seconds an empty voting bar takes to refill (432000 until hardfork 31, 576000 after)"
           },
           "delegation_return_period": {
             "type": "integer",
@@ -5796,7 +5796,7 @@
           "author_reward_ceiling": {
             "$ref": "#/components/schemas/hive_int",
             "example": "1736340000",
-            "description": "Hardfork 32: ceiling of the capped_quadratic author reward curve, in net rshares of a post (uint128); zero before the hardfork"
+            "description": "Hardfork 31: ceiling of the capped_quadratic author reward curve, in net rshares of a post (uint128); zero before the hardfork"
           }
         },
         "required": ["name", "reward_balance", "recent_claims", "last_update"]

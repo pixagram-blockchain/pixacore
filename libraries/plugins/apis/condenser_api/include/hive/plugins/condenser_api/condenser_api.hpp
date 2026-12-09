@@ -95,7 +95,7 @@ struct api_operation_object
 struct api_account_object
 {
   /// voting_mana_regeneration_seconds: the refill time of the voting bar in force (a global property
-  /// since hardfork 32), which the legacy voting_power field is computed with
+  /// since hardfork 31), which the legacy voting_power field is computed with
   api_account_object( const database_api::api_account_object& a, uint32_t voting_mana_regeneration_seconds ) :
     id( a.id ),
     name( a.name ),
@@ -350,7 +350,7 @@ struct extended_dynamic_global_properties
   uint32_t          last_irreversible_block_num = 0;
 
   uint32_t          vote_power_reserve_rate = HIVE_INITIAL_VOTE_POWER_RATE;
-  uint32_t          voting_mana_regeneration_seconds = HIVE_VOTING_MANA_REGENERATION_SECONDS; //refill time of the voting bar (HF32)
+  uint32_t          voting_mana_regeneration_seconds = HIVE_VOTING_MANA_REGENERATION_SECONDS; //refill time of the voting bar (HF31)
   uint32_t          delegation_return_period = HIVE_DELEGATION_RETURN_PERIOD_HF0;
 
   uint64_t          reverse_auction_seconds = 0;
@@ -602,7 +602,7 @@ struct api_reward_fund_object
   uint16_t                percent_content_rewards = 0;
   protocol::curve_id      author_reward_curve = protocol::linear;
   protocol::curve_id      curation_reward_curve = protocol::square_root;
-  uint128_t               author_reward_ceiling = 0; // hardfork 32, see database_api
+  uint128_t               author_reward_ceiling = 0; // hardfork 31, see database_api
 };
 
 struct api_escrow_object

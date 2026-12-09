@@ -128,7 +128,7 @@ state_object_size_info::state_object_size_info()
   vesting_delegation_expiration_object_size(
     SIZE( vesting_delegation_expiration_index::MULTIINDEX_NODE_TYPE, 120 ) * TEMPORARY_STATE_BYTE * 5 * 24 ), //HIVE_DELEGATION_RETURN_PERIOD_HF20
   vesting_delegation_expiration_hourly_size(
-    SIZE( vesting_delegation_expiration_index::MULTIINDEX_NODE_TYPE, 120 ) * TEMPORARY_STATE_BYTE ), //the period in force is 7 days from HF32
+    SIZE( vesting_delegation_expiration_index::MULTIINDEX_NODE_TYPE, 120 ) * TEMPORARY_STATE_BYTE ), //the period in force is 7 days from HF31
   delegate_vesting_shares_size(
     std::max( vesting_delegation_object_size, vesting_delegation_expiration_object_size ) ),
 
@@ -166,7 +166,7 @@ state_object_size_info::state_object_size_info()
   delegate_rc_base_size(
     SIZE( rc_direct_delegation_index::MULTIINDEX_NODE_TYPE, 88 ) * LASTING_STATE_BYTE ), //multiply by number of delegatees
 
-  // nft (HF32): the NFT and the objects of its copies are never removed
+  // nft (HF31): the NFT and the objects of its copies are never removed
   nft_mint_base_size(
     SIZE( nft_index::MULTIINDEX_NODE_TYPE, 176 ) * PERSISTENT_STATE_BYTE ), //with its reserve fields
   nft_mint_char_size(
@@ -250,7 +250,7 @@ operation_exec_info::operation_exec_info()
   pow_time( 177321 + 23458 + 165 + 57 ),
   pow2_time( 86349 + 17226 + 160 + 92 ),
 
-  //nft operation (HF32)
+  //nft operation (HF31)
   //NOTE: ESTIMATES, not measurements - set from operations doing comparable work (object lookups,
   //object creation, balance changes). They have to be replaced with benchmark results before the
   //hardfork is scheduled: once resource credits are part of consensus (HF31) these values are too.

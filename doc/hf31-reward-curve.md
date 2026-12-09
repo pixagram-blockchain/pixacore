@@ -1,9 +1,9 @@
-# HF32: the author reward curve
+# HF31: the author reward curve
 
-Hardfork 32 changes how the reward fund is divided between posts. It ships with the NFTs and the
-voting bar (`hf32-nft-and-voting-bar.md`) and has no activation time yet.
+Hardfork 31 changes how the reward fund is divided between posts. It ships with the NFTs and the
+voting bar (`hf31-nft-and-voting-bar.md`); mainnet time: Monday, 21 December 2026 12:00:00 UTC.
 
-| | Until HF32 | From HF32 |
+| | Until HF31 | From HF31 |
 |---|---|---|
 | `author_reward_curve` | `convergent_linear` (every vote is worth the same) | `capped_quadratic` (a vote is worth more the more votes its post has, up to a ceiling) |
 | What the curve is evaluated with | `content_constant`, 2,500 | `author_reward_ceiling`, which follows the votes of the last 15 days |
@@ -79,10 +79,10 @@ Share of the fund by rank of the post:
 
 | | Top 1% | 1–3% | 3–10% | 10–20% | 20–40% | 40–100% |
 |---|---|---|---|---|---|---|
-| Until HF32 | 10.7 | 12.5 | 27.3 | 21.7 | 18.3 | 9.5 |
-| From HF32 | 23.4 | 21.8 | 31.4 | 14.9 | 6.9 | 1.6 |
+| Until HF31 | 10.7 | 12.5 | 27.3 | 21.7 | 18.3 | 9.5 |
+| From HF31 | 23.4 | 21.8 | 31.4 | 14.9 | 6.9 | 1.6 |
 
-The top 3% of posts receive 45.2% of the fund (23.2% until HF32), the next 17% receive 46.3%
+The top 3% of posts receive 45.2% of the fund (23.2% until HF31), the next 17% receive 46.3%
 (49.0%) and the other 80% receive 8.5% (27.8%). 531 posts are paid more than today. The post at
 the 1% rank is paid 2.2 times what it is paid today, the one at 3% 1.6 times, at 10% 0.9 times, at
 20% half, and the median post 0.18 times.
@@ -131,7 +131,7 @@ so it follows without a change. The figure is refreshed when the post gets a vot
 
 ## The fork block
 
-`apply_hardfork( HIVE_HARDFORK_1_32 )`:
+`apply_hardfork( HIVE_HARDFORK_1_31 )`:
 
 1. reads the first ceiling from the posts waiting for their payout, with the votes they have at
    that block: once as they are, to find a level, then with the limit of four levels per post;
@@ -164,7 +164,7 @@ Posts are paid by the new curve from the next block on, whenever they were writt
 
 ## Tests
 
-`tests/unit/tests/hf32_tests.cpp`, case `reward_ceiling`: the curve, the level and the histogram
+`tests/unit/tests/hf31_pixa_tests.cpp`, case `reward_ceiling`: the curve, the level and the histogram
 against the reference model, then a chain with twelve posts through the fork block (first
 ceiling, converted claims), their payout (every post paid in proportion to its claim, the
 histogram after it) and a chain left without payouts for more than 15 days.

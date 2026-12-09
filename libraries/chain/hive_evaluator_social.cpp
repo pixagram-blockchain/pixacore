@@ -58,8 +58,8 @@ void delete_comment_evaluator::do_apply( const delete_comment_operation& o )
 {
   auto comment = _db.get_comment( o.author, o.permlink );
 
-  // HF32: a minted post is the artwork the NFT stands for, so it can no longer be removed
-  if( _db.has_hardfork( HIVE_HARDFORK_1_32_NFT ) )
+  // HF31: a minted post is the artwork the NFT stands for, so it can no longer be removed
+  if( _db.has_hardfork( HIVE_HARDFORK_1_31_NFT ) )
     HIVE_CHAIN_STATE_ASSERT( _db.find_nft( o.author, o.permlink ) == nullptr && "nft_post_delete", o.author,
       "Post ${a}/${p} is minted as an NFT and cannot be deleted.", ( "a", o.author )( "p", o.permlink ) );
 
@@ -287,9 +287,9 @@ void comment_evaluator::do_apply( const comment_operation& o )
   }
   else // start edit case
   {
-    // HF32: a minted post is frozen. Consensus keeps no post content, so freezing means rejecting
+    // HF31: a minted post is frozen. Consensus keeps no post content, so freezing means rejecting
     // every later comment_operation for it; title, body and metadata stay what they were at mint.
-    if( _db.has_hardfork( HIVE_HARDFORK_1_32_NFT ) )
+    if( _db.has_hardfork( HIVE_HARDFORK_1_31_NFT ) )
       HIVE_CHAIN_STATE_ASSERT( _db.find_nft( auth.get_id(), o.permlink ) == nullptr && "nft_post_edit", o.author,
         "Post ${a}/${p} is minted as an NFT and cannot be edited.", ( "a", o.author )( "p", o.permlink ) );
 
@@ -698,7 +698,7 @@ void hf20_vote_evaluator( const vote_operation& o, database& _db )
     used_mana = ( uint128_t( voter.voting_manabar.current_mana ) * abs_weight * 60 * 60 * 24 ) / HIVE_100_PERCENT;
   }
 
-  // the refill time is a global property since hardfork 32 (5 days before it)
+  // the refill time is a global property since hardfork 31 (5 days before it)
   int64_t max_vote_denom = int64_t( dgpo.get_vote_power_reserve_rate() ) * dgpo.get_voting_mana_regeneration_seconds();
   HIVE_CHAIN_UNREACHABLE_CODE_ASSERT( max_vote_denom > 0, "Maximum vote denominator must be positive." );
 

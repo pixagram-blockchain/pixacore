@@ -858,7 +858,7 @@ namespace hive { namespace protocol {
 
 
   // reset_account_operation, the never used placeholder that held operation number 37, was replaced
-  // by nft_operation in hardfork 32 (see nft_operations.hpp).
+  // by nft_operation in hardfork 31 (see nft_operations.hpp).
 
   /**
     * Never used, placeholder in case we need to add new operation.

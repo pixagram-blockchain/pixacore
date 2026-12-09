@@ -78,7 +78,7 @@ struct api_reward_fund_object
   uint16_t                percent_content_rewards = 0;
   protocol::curve_id      author_reward_curve = protocol::quadratic;
   protocol::curve_id      curation_reward_curve = protocol::quadratic;
-  // Hardfork 32: the ceiling of the capped_quadratic author curve, in net rshares of a post.
+  // Hardfork 31: the ceiling of the capped_quadratic author curve, in net rshares of a post.
   // With c the ceiling and r the net rshares of a post, its claim is r * min( r + c / 20, c ) / c
   // and its payout claim * reward_balance / recent_claims. Zero before the hardfork.
   uint128_t               author_reward_ceiling = 0;
@@ -221,7 +221,7 @@ struct api_dynamic_global_property_object
   uint8_t                         participation_count                 = 0;
   uint32_t                        last_irreversible_block_num         = 0;
   uint32_t                        vote_power_reserve_rate             = 0;
-  uint32_t                        voting_mana_regeneration_seconds    = 0; //refill time of the voting bar (HF32)
+  uint32_t                        voting_mana_regeneration_seconds    = 0; //refill time of the voting bar (HF31)
   uint32_t                        delegation_return_period            = 0;
   uint64_t                        reverse_auction_seconds             = 0;
   int64_t                         available_account_subsidies         = 0;

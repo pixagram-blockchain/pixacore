@@ -7,7 +7,7 @@
 namespace hive { namespace protocol {
 
   /**
-    * Native NFTs (hardfork 32).
+    * Native NFTs (hardfork 31).
     *
     * An NFT is a root post that its author minted. It is identified by the post, (author, permlink),
     * and exists in `editions` copies numbered from 1; (author, permlink, edition) names one copy, which
