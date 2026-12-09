@@ -126,6 +126,8 @@ payout = claim * reward_balance / recent_claims                           (in PI
 ```
 
 The node already does: `pending_payout` of `effective_comment_vote_operation` uses the curve.
+Pixamind has no reward arithmetic of its own: it stores that figure as the post's pending payout,
+so it follows without a change. The figure is refreshed when the post gets a vote, as before.
 
 ## The fork block
 
@@ -155,8 +157,8 @@ Posts are paid by the new curve from the next block on, whenever they were writt
   3% voting bar of the same hardfork makes every vote 1.5 times larger in rshares from the same
   block on. Until the histogram holds only posts paid after the fork (15 days), posts reach the
   ceiling more easily than later, so the curve is flatter than its steady state, not steeper.
-- **Estimates made the old way are wrong** (see above); Pixamind and the front ends have to change
-  with the node.
+- **Estimates made the old way are wrong** (see above). Pixamind needs no change, because it
+  stores the node's estimate; a front end that computes its own has to apply the curve.
 - Not modelled in the figures: the smallest payout, downvotes, and voters changing what they do.
   The replay pays yesterday's votes by the new rule; voters will not vote the same way under it.
 
