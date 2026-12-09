@@ -210,7 +210,17 @@ void database::apply_hardfork( uint32_t hardfork )
       // amounts and (b) rescale beyond the intended token supply. Apply with
       // magnitude 1 to preserve the side effects (sets total_reward_shares2 = 0
       // and touches vesting_withdraw_rate) without rescaling balances.
+#ifdef IS_TEST_NET
+      // Test builds start from the test genesis instead (testnet_blockchain_configuration.hpp): the
+      // initial vesting price is given in pre-split terms, 0.0018 VESTS per TESTS by default, and
+      // the test tools and the unit tests count on this split for the price they asked for. Without
+      // it every test account holds a millionth of the stake, votes fall under the dust threshold
+      // and transactions run out of resource credits. A test chain that asks for Pixagram's genesis
+      // allocations is at Pixagram's price from the start and is not split, like mainnet.
+      perform_vesting_share_split( hive::protocol::testnet_blockchain_configuration::configuration_data.get_pixa_genesis_allocations() ? 1 : 1000000 );
+#else
       perform_vesting_share_split( 1 );
+#endif
       break;
     case HIVE_HARDFORK_0_2:
       retally_witness_votes();

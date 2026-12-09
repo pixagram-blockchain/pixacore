@@ -7,6 +7,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <hive/chain/database.hpp>
+#include <hive/chain/detail/state/hardfork_property_object.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
 #include <hive/chain/detail/state/comment_object_multiindex.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
@@ -220,6 +221,60 @@ BOOST_AUTO_TEST_CASE( nothing_changes_before_the_hardfork )
   delete_comment( "alice", "art", alice_post_key );
   generate_block();
   validate_database();
+} FC_LOG_AND_RETHROW() }
+
+// One hardfork carries the features that releases before 1.31.0 split over the numbers 31 and 32.
+static_assert( HIVE_NUM_HARDFORKS == HIVE_HARDFORK_1_31, "hardfork 31 is the last one of this version" );
+static_assert( HIVE_HARDFORK_1_31_NFT == HIVE_HARDFORK_1_31 && HIVE_HARDFORK_1_31_VOTING_BAR == HIVE_HARDFORK_1_31 &&
+  HIVE_HARDFORK_1_31_REWARD_CEILING == HIVE_HARDFORK_1_31 && HIVE_HARDFORK_1_31_RC_IS_CONSENSUS == HIVE_HARDFORK_1_31,
+  "NFTs, the voting bar, the reward curve and upstream's hardfork 29 belong to hardfork 31" );
+
+BOOST_AUTO_TEST_CASE( one_hardfork_carries_everything )
+{ try {
+  BOOST_REQUIRE( HIVE_BLOCKCHAIN_VERSION == version( 1, 31, 0 ) );
+  BOOST_REQUIRE( HIVE_BLOCKCHAIN_HARDFORK_VERSION == HIVE_HARDFORK_1_31_VERSION );
+
+  const hardfork_property_object& hardforks = db->get_hardfork_property_object();
+  const reward_fund_object& fund = db->get_reward_fund();
+  const dynamic_global_property_object& gpo = db->get_dynamic_global_properties();
+
+  BOOST_TEST_MESSAGE( "--- at hardfork 30: none of it" );
+  BOOST_REQUIRE_EQUAL( hardforks.last_hardfork, uint32_t( HIVE_HARDFORK_1_30 ) );
+  BOOST_REQUIRE( !db->has_hardfork( HIVE_HARDFORK_1_31 ) );
+  BOOST_REQUIRE( fund.get_author_reward_curve() == convergent_linear );
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() == 0 );
+  BOOST_REQUIRE_EQUAL( gpo.get_voting_mana_regeneration_seconds(), HIVE_VOTING_MANA_REGENERATION_SECONDS );
+  BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), HIVE_DELEGATION_RETURN_PERIOD_HF20 );
+
+  activate();
+
+  BOOST_TEST_MESSAGE( "--- one block later: all of it, and no hardfork left to apply" );
+  BOOST_REQUIRE_EQUAL( hardforks.last_hardfork, uint32_t( HIVE_NUM_HARDFORKS ) );
+  BOOST_REQUIRE( hardforks.current_hardfork_version == HIVE_HARDFORK_1_31_VERSION );
+  BOOST_REQUIRE_EQUAL( hardforks.processed_hardforks.size(), size_t( HIVE_NUM_HARDFORKS + 1 ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_NFT ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_VOTING_BAR ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_REWARD_CEILING ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_RC_IS_CONSENSUS ) );
+  BOOST_REQUIRE( fund.get_author_reward_curve() == capped_quadratic );
+  BOOST_REQUIRE( fund.get_curation_reward_curve() == convergent_square_root ); // curation keeps its curve
+  BOOST_REQUIRE_EQUAL( gpo.get_voting_mana_regeneration_seconds(), uint32_t( PIXA_HF31_VOTING_MANA_REGENERATION_SECONDS ) );
+  BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), uint32_t( PIXA_HF31_DELEGATION_RETURN_PERIOD ) );
+  validate_database();
+} FC_LOG_AND_RETHROW() }
+
+BOOST_AUTO_TEST_CASE( test_chain_vesting_price )
+{ try {
+  // Test builds start from the test genesis, 0.001800 VESTS a coin, and hardfork 1 splits every VESTS into
+  // 1000000 there as it does upstream: 1800 VESTS a coin, the price the amounts of the tests inherited from
+  // upstream assume. Mainnet, and a test chain that asks for Pixagram's genesis allocations, start at
+  // Pixagram's price and are not split (database_api_genesis_tests/pixa_genesis_vests_are_not_split).
+  // Nothing moves the price afterwards on Pixa: the inflation pays nothing into the vesting fund.
+  const dynamic_global_property_object& gpo = db->get_dynamic_global_properties();
+  BOOST_REQUIRE_EQUAL( PIXA_asset( 1'000 ) * gpo.get_vesting_share_price(), VEST_asset( 1'800'000'000ll ) );
+  BOOST_REQUIRE_EQUAL( gpo.get_vesting_reward_percent(), 0 );
+  generate_blocks( 2 * HIVE_MAX_WITNESSES );
+  BOOST_REQUIRE_EQUAL( PIXA_asset( 1'000 ) * gpo.get_vesting_share_price(), VEST_asset( 1'800'000'000ll ) );
 } FC_LOG_AND_RETHROW() }
 
 BOOST_AUTO_TEST_CASE( mint_rules )

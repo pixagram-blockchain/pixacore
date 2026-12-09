@@ -172,7 +172,8 @@ BOOST_AUTO_TEST_CASE( comment_payout_equalize )
     const account_object& bob_account   = db->get_account("bob");
     const account_object& dave_account  = db->get_account("dave");
 
-    BOOST_CHECK_EQUAL( alice_account.get_pxs_rewards(), PXS_asset( 250'000'000 ) );
+    // upstream: 250000.000 TBD, half of the payout. On Pixa curators get 40% of a payout and the author 60%.
+    BOOST_CHECK_EQUAL( alice_account.get_pxs_rewards(), PXS_asset( 300'000'000 ) );
     BOOST_CHECK_EQUAL( bob_account.get_pxs_rewards(), PXS_asset( 0 ) );
     BOOST_CHECK_EQUAL( dave_account.get_pxs_rewards(), alice_account.get_pxs_rewards() );
   }

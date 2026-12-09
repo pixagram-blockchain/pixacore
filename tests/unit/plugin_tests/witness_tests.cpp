@@ -1566,7 +1566,7 @@ BOOST_AUTO_TEST_CASE( colony_basic_test )
 
         ilog( "#${b} block size should soon change to 1MB - colony production rate should be reduced", ( "b", block_num ) );
 
-        // reduce block size to 64kB so colony is forced to drastically adjust production rate
+        // reduce block size to the smallest (64kB upstream, 128kB on Pixa) so colony is forced to drastically adjust production rate
         // (in future schedule), even stop producing for a while; block stats should show a lot
         // of pending transactions and no new incoming until almost all the pending are exhausted
         set_block_size( HIVE_MIN_BLOCK_SIZE_LIMIT );
@@ -1599,7 +1599,7 @@ BOOST_AUTO_TEST_CASE( colony_basic_test )
         }
         while( block_num < REDUCED_RATE_BLOCKS && !theApp.is_interrupt_request() );
 
-        ilog( "#${b} block size should soon change to 64kB - colony production rate should be drastically reduced", ( "b", block_num ) );
+        ilog( "#${b} block size should soon change to the smallest - colony production rate should be drastically reduced", ( "b", block_num ) );
 
         // increase block size back to 2MB, so colony can ramp up production again (in future schedule)
         set_block_size( HIVE_MAX_BLOCK_SIZE );
@@ -1616,8 +1616,9 @@ BOOST_AUTO_TEST_CASE( colony_basic_test )
             ilog( "Tx count for block #${b} is ${tx_count}", ( "b", block->get_block_num() )( tx_count ) );
             if( block->get_block_num() >= start )
             {
-              BOOST_CHECK_LT( tx_count, 285 );
-              BOOST_CHECK_GT( tx_count, 185 );
+              // 185 to 285 transactions fit upstream's smallest block of 64kB; Pixa's smallest is 128kB
+              BOOST_CHECK_LT( tx_count, 285 * ( HIVE_MIN_BLOCK_SIZE_LIMIT / 65536 ) );
+              BOOST_CHECK_GT( tx_count, 185 * ( HIVE_MIN_BLOCK_SIZE_LIMIT / 65536 ) );
             }
           } );
         }

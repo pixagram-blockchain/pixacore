@@ -42,6 +42,11 @@ struct database_api_fixture_basic : hived_fixture
     generate_block();
     db->_log_hardforks = true;
 
+    // A fixture below hardfork 20 only shows the state of the chain at that hardfork: the witnesses and
+    // the voters set up below need operations and rules of later hardforks.
+    if( HARDFORK_NUMBER < HIVE_HARDFORK_0_20 )
+      return;
+
     BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_0_20 ) );
     set_account_creation_fee( PIXA_asset( 3000 ) ); //3.000 PIXA, same as mainnet
 
@@ -178,6 +183,28 @@ BOOST_AUTO_TEST_CASE( get_witness_schedule_test )
 
   BOOST_TEST_MESSAGE( "get_active_witnesses / get_witness_schedule test" );
 
+  // Upstream starts with a change waiting in the future schedule: there the witnesses that were just voted in
+  // count for the majority version before they produce, with the version 0.0.0 they start from, and the version
+  // of the node comes back a schedule later. On Pixa a witness that does not produce is not counted (hardfork
+  // 29), the majority version never falls back and nothing waits here. The test makes a change the way a chain
+  // does: the witnesses raise the block size they accept and the median moves in the next future schedule.
+  BOOST_REQUIRE( database_api->get_witness_schedule( { true } ).future_changes.valid() == false );
+  const uint32_t raised_block_size = 2 * database_api->get_witness_schedule( { false } ).median_props.maximum_block_size;
+  BOOST_REQUIRE_LE( raised_block_size, uint32_t( HIVE_MAX_BLOCK_SIZE ) );
+  for( int i = 1; i <= 20; ++i )
+  {
+    const std::string name = "top" + std::to_string( i );
+    witness_update_operation update;
+    update.owner = name;
+    update.url = name + ".com";
+    update.block_signing_key = generate_private_key( name + "_witness" ).get_public_key();
+    update.props.maximum_block_size = raised_block_size;
+    update.fee = PIXA_asset( 1000 ).to_asset();
+    push_transaction( update, generate_private_key( name ) );
+  }
+  for( int i = 0; i <= HIVE_MAX_WITNESSES && !database_api->get_witness_schedule( { true } ).future_changes.valid(); ++i )
+    generate_block();
+
   auto scheduled_witnesses_1 = database_api->get_active_witnesses( { false } );
   auto active_schedule_1 = database_api->get_witness_schedule( { false } );
   ilog( "initial active schedule: ${active_schedule_1}", ( active_schedule_1 ) );
@@ -206,8 +233,12 @@ BOOST_AUTO_TEST_CASE( get_witness_schedule_test )
     BOOST_REQUIRE_EQUAL( full_schedule_1.future_shuffled_witnesses.value()[i], all_scheduled_witnesses_1.future_witnesses.value()[i] );
   }
   BOOST_REQUIRE( full_schedule_1.future_changes.valid() == true );
-  BOOST_REQUIRE( full_schedule_1.future_changes->majority_version.valid() == true );
-  BOOST_REQUIRE( full_schedule_1.future_changes->majority_version.value() > active_schedule_1.majority_version );
+  BOOST_REQUIRE( full_schedule_1.future_changes->majority_version.valid() == false );
+  BOOST_REQUIRE( full_schedule_1.future_changes->median_props.valid() == true );
+  BOOST_REQUIRE( full_schedule_1.future_changes->median_props->maximum_block_size.valid() == true );
+  BOOST_REQUIRE_EQUAL( full_schedule_1.future_changes->median_props->maximum_block_size.value(), raised_block_size );
+  BOOST_REQUIRE( full_schedule_1.future_changes->median_props->account_creation_fee.valid() == false );
+  BOOST_REQUIRE_LT( active_schedule_1.median_props.maximum_block_size, raised_block_size );
 
   generate_blocks( db->head_block_time() + fc::seconds( 3 * 21 ), false ); // one full schedule
 
@@ -225,11 +256,11 @@ BOOST_AUTO_TEST_CASE( get_witness_schedule_test )
   BOOST_REQUIRE_EQUAL( active_schedule_2.miner_weight, active_schedule_1.miner_weight );
   BOOST_REQUIRE_EQUAL( active_schedule_2.witness_pay_normalization_factor, active_schedule_1.witness_pay_normalization_factor );
   BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.account_creation_fee, active_schedule_1.median_props.account_creation_fee );
-  BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.maximum_block_size, active_schedule_1.median_props.maximum_block_size );
+  BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.maximum_block_size, raised_block_size ); // the future schedule became the active one
   BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.pxs_interest_rate, active_schedule_1.median_props.pxs_interest_rate );
   BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.account_subsidy_budget, active_schedule_1.median_props.account_subsidy_budget );
   BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.account_subsidy_decay, active_schedule_1.median_props.account_subsidy_decay );
-  BOOST_REQUIRE( active_schedule_2.majority_version == full_schedule_1.future_changes->majority_version.value() );
+  BOOST_REQUIRE( active_schedule_2.majority_version == active_schedule_1.majority_version );
   BOOST_REQUIRE_EQUAL( active_schedule_2.max_voted_witnesses, active_schedule_1.max_voted_witnesses );
   BOOST_REQUIRE_EQUAL( active_schedule_2.max_miner_witnesses, active_schedule_1.max_miner_witnesses );
   BOOST_REQUIRE_EQUAL( active_schedule_2.max_runner_witnesses, active_schedule_1.max_runner_witnesses );
@@ -765,6 +796,31 @@ BOOST_AUTO_TEST_CASE( pixa_genesis_dgpo_accounting_test )
   BOOST_REQUIRE_EQUAL( gpo.get_current_supply(), expected_current_supply );
   BOOST_REQUIRE_EQUAL( gpo.get_current_pxs_supply(), expected_current_pxs_supply );
   BOOST_REQUIRE_EQUAL( gpo.get_virtual_supply(), expected_virtual_supply );
+} FC_LOG_AND_RETHROW() }
+
+BOOST_AUTO_TEST_CASE( pixa_genesis_vests_are_not_split )
+{ try {
+  // A chain that starts with Pixagram's allocations is at Pixagram's price from its first block: hardfork 1
+  // leaves its VESTS as they are, as on mainnet. The other test chains start at the price of the test genesis
+  // and are split by 1000000 there, as upstream's are and as the tests inherited from upstream expect
+  // (hf31_pixa_tests/test_chain_vesting_price).
+  const auto& gpo = db->get_dynamic_global_properties();
+  const VEST_asset ico_vests( 75000000000000ll );
+  const VEST_asset team_vests( 25000000000000ll );
+  BOOST_REQUIRE( !db->has_hardfork( HIVE_HARDFORK_0_1 ) );
+  BOOST_REQUIRE_EQUAL( db->get_account( PIXA_ICO_ACCOUNT ).get_vesting(), ico_vests );
+  BOOST_REQUIRE_EQUAL( db->get_account( PIXA_TEAM_ACCOUNT ).get_vesting(), team_vests );
+  const VEST_asset a_coin_before = PIXA_asset( 1'000 ) * gpo.get_vesting_share_price();
+
+  generate_block();
+  db->set_hardfork( HIVE_HARDFORK_0_1 );
+  generate_block();
+
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_0_1 ) );
+  BOOST_REQUIRE_EQUAL( db->get_account( PIXA_ICO_ACCOUNT ).get_vesting(), ico_vests );
+  BOOST_REQUIRE_EQUAL( db->get_account( PIXA_TEAM_ACCOUNT ).get_vesting(), team_vests );
+  BOOST_REQUIRE_EQUAL( PIXA_asset( 1'000 ) * gpo.get_vesting_share_price(), a_coin_before );
+  validate_database();
 } FC_LOG_AND_RETHROW() }
 
 BOOST_AUTO_TEST_SUITE_END()

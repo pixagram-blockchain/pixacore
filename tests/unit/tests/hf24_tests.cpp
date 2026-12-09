@@ -228,7 +228,9 @@ BOOST_AUTO_TEST_CASE( comment_beneficiary )
     generate_blocks( db->find_comment_cashout( *db->get_comment( "alice", string( "test" ) ) )->get_cashout_time() );
     ilog( "treasury balance after cashout = ${b}", ( "b", db->get_treasury().get_pxs_balance() ) );
     BOOST_REQUIRE_EQUAL( get_pxs_balance( OBSOLETE_TREASURY_ACCOUNT ), PXS_asset( 0 ) );
-    BOOST_REQUIRE_EQUAL( db->get_treasury().get_pxs_balance(), PXS_asset( 9011 ) + initial_treasury_balance );
+    // upstream: 9.011 TBD. On Pixa the reward fund receives 70% of the inflation (65%) and the
+    // author's side of a payout, all of which goes to the beneficiary here, is 60% (50%).
+    BOOST_REQUIRE_EQUAL( db->get_treasury().get_pxs_balance(), PXS_asset( 11524 ) + initial_treasury_balance );
 
     database_fixture::validate_database();
   }
@@ -310,7 +312,9 @@ BOOST_AUTO_TEST_CASE( consolidate_balance )
     }
     {
       auto& treasury = db->get_account( NEW_HIVE_TREASURY_ACCOUNT );
-      BOOST_REQUIRE_EQUAL( treasury.get_pixa_balance(), PIXA_asset( 14999 ) ); //rounding during vest->hive conversion
+      // upstream loses 0.001 to rounding in the conversion of the vests; on Pixa nothing is paid
+      // into the vesting fund, the price of VESTS has not moved and the conversion is exact
+      BOOST_REQUIRE_EQUAL( treasury.get_pixa_balance(), PIXA_asset( 15000 ) );
       BOOST_REQUIRE_EQUAL( treasury.get_pixa_savings(), PIXA_asset( 3000 ) );
       BOOST_REQUIRE_EQUAL( treasury.get_pixa_rewards(), PIXA_asset( 2000 ) );
       BOOST_REQUIRE_EQUAL( treasury.get_pxs_balance(), PXS_asset( 5000 ) + initial_treasury_balance );

@@ -618,8 +618,16 @@ BOOST_AUTO_TEST_CASE( rc_multisig_recover_account )
   {
     BOOST_TEST_MESSAGE( "Testing rc resource cost of recover_account_operation with complex authority" );
 
+    // Upstream builds the largest authority there is: 40 accounts a layer, 4720 signatures. Pixa
+    // accepts at most PIXA_MAX_TRANSACTION_SIGNATURES (1000) signatures in a transaction, so the
+    // layers here have MEMBERS accounts each, the most that stays under that limit:
+    // MEMBERS mixed signers with MEMBERS - 2 keys, each with two key signers of MEMBERS keys.
+    enum { MEMBERS = 18 };
+    static_assert( MEMBERS <= HIVE_MAX_AUTHORITY_MEMBERSHIP );
+    static_assert( MEMBERS * ( 3 * MEMBERS - 2 ) <= PIXA_MAX_TRANSACTION_SIGNATURES );
+    static_assert( ( MEMBERS + 1 ) * ( 3 * ( MEMBERS + 1 ) - 2 ) > PIXA_MAX_TRANSACTION_SIGNATURES );
     static_assert( HIVE_MAX_SIG_CHECK_DEPTH >= 2 );
-    static_assert( HIVE_MAX_SIG_CHECK_ACCOUNTS >= 3 * HIVE_MAX_AUTHORITY_MEMBERSHIP );
+    static_assert( HIVE_MAX_SIG_CHECK_ACCOUNTS >= 3 * MEMBERS );
 
     fc::flat_map< std::string, std::vector<char> > props;
     props[ "maximum_block_size" ] = fc::raw::pack_to_vector( HIVE_MAX_BLOCK_SIZE );
@@ -634,7 +642,7 @@ BOOST_AUTO_TEST_CASE( rc_multisig_recover_account )
 
     BOOST_TEST_MESSAGE( "create signer accounts and victim account (with agent as recovery)" );
 
-    struct signer //key signer has 40 keys, mixed signer has 2 accounts + 38 keys
+    struct signer //key signer has MEMBERS keys, mixed signer has 2 accounts + MEMBERS - 2 keys
     {
       account_name_type name;
       std::vector< private_key_type > keys;
@@ -667,8 +675,8 @@ BOOST_AUTO_TEST_CASE( rc_multisig_recover_account )
         create.new_account_name = name;
 
         auth = authority();
-        auth.weight_threshold = HIVE_MAX_AUTHORITY_MEMBERSHIP;
-        for( int k = isMixed ? 2 : 0; k < HIVE_MAX_AUTHORITY_MEMBERSHIP; ++k )
+        auth.weight_threshold = MEMBERS;
+        for( int k = isMixed ? 2 : 0; k < MEMBERS; ++k )
         {
           _name[7] = char( '0' + k / 10 );
           _name[8] = char( '0' + k % 10 );
@@ -688,26 +696,26 @@ BOOST_AUTO_TEST_CASE( rc_multisig_recover_account )
         _this->generate_block();
       }
 
-    } key_signers[ 2 * HIVE_MAX_AUTHORITY_MEMBERSHIP ],
-      mixed_signers[ HIVE_MAX_AUTHORITY_MEMBERSHIP ];
+    } key_signers[ 2 * MEMBERS ],
+      mixed_signers[ MEMBERS ];
 
     //both victim_auth and alternative are built in layers:
-    //victim needs signatures of mixed signers (40)
-    //mixed signers need their own signatures (38) as well as those of key signers (2)
-    //each key signer has just keys (40)
+    //victim needs signatures of mixed signers (MEMBERS)
+    //mixed signers need their own signatures (MEMBERS - 2) as well as those of key signers (2)
+    //each key signer has just keys (MEMBERS)
     //alternative replaces last mixed signer with another account (it is needed because during
     //recovery old and new authority have to differ)
     authority victim_auth;
     authority alternative_auth;
-    victim_auth.weight_threshold = HIVE_MAX_AUTHORITY_MEMBERSHIP;
-    alternative_auth.weight_threshold = HIVE_MAX_AUTHORITY_MEMBERSHIP;
+    victim_auth.weight_threshold = MEMBERS;
+    alternative_auth.weight_threshold = MEMBERS;
 
     int key_count = 0;
     account_create_operation create;
     create.fee = fee.to_asset();
     create.creator = "agent";
     create.new_account_name = "victim";
-    for( int i = 0; i < HIVE_MAX_AUTHORITY_MEMBERSHIP; ++i )
+    for( int i = 0; i < MEMBERS; ++i )
     {
       key_signers[2*i].create( 2*i, false, this, fee );
       key_count += key_signers[2*i].keys.size();
@@ -722,18 +730,18 @@ BOOST_AUTO_TEST_CASE( rc_multisig_recover_account )
       create.fee = fee.to_asset();
       create.creator = "initminer";
       create.new_account_name = "alternative";
-      create.owner = mixed_signers[ HIVE_MAX_AUTHORITY_MEMBERSHIP - 1 ].auth;
+      create.owner = mixed_signers[ MEMBERS - 1 ].auth;
       create.active = create.owner;
       create.posting = create.owner;
       push_transaction( create, init_account_priv_key );
       generate_block();
     }
-    for( int i = 0; i < HIVE_MAX_AUTHORITY_MEMBERSHIP-1; ++i )
+    for( int i = 0; i < MEMBERS-1; ++i )
     {
       victim_auth.add_authority( mixed_signers[i].name, 1 );
       alternative_auth.add_authority( mixed_signers[i].name, 1 );
     }
-    victim_auth.add_authority( mixed_signers[ HIVE_MAX_AUTHORITY_MEMBERSHIP-1 ].name, 1 );
+    victim_auth.add_authority( mixed_signers[ MEMBERS-1 ].name, 1 );
     alternative_auth.add_authority( "alternative", 1 );
     create.owner = victim_auth;
     create.active = create.owner;
@@ -746,7 +754,7 @@ BOOST_AUTO_TEST_CASE( rc_multisig_recover_account )
 
     //many repeats to gather average CPU consumption of recovery process
     uint64_t time = 0;
-    const int ITERATIONS = 20; //slooow - note that there is 4720 keys and each signature is validated around 75us
+    const int ITERATIONS = 20; //slooow - note that there is 936 keys and each signature is validated around 75us
     ilog( "Measuring time of account recovery operation with ${k} signatures - ${c} iterations",
       ( "k", key_count )( "c", ITERATIONS ) );
     for( int i = 0; i < ITERATIONS; ++i )
@@ -760,9 +768,9 @@ BOOST_AUTO_TEST_CASE( rc_multisig_recover_account )
       account_update.owner = authority( 1, "thief", 1 );
       tx.operations.push_back( account_update );
       std::vector< private_key_type >_keys;
-      for( int k = 0; k < 2 * HIVE_MAX_AUTHORITY_MEMBERSHIP; ++k )
+      for( int k = 0; k < 2 * MEMBERS; ++k )
         std::copy( key_signers[k].keys.begin(), key_signers[k].keys.end(), std::back_inserter( _keys ) );
-      for( int k = 0; k < HIVE_MAX_AUTHORITY_MEMBERSHIP; ++k )
+      for( int k = 0; k < MEMBERS; ++k )
         std::copy( mixed_signers[k].keys.begin(), mixed_signers[k].keys.end(), std::back_inserter( _keys ) );
       push_transaction( tx, _keys );
       tx.clear();

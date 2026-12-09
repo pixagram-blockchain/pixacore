@@ -1316,21 +1316,30 @@ BOOST_FIXTURE_TEST_CASE( generate_block_size, clean_database_fixture )
 
     // tx minus op is 79 bytes
     // op is 33 bytes (32 for op + 1 byte static variant tag)
-    // total is 65254
     // Original generation logic only allowed 115 bytes for the header
-    // We are targetting a size (minus header) of 65421 which creates a block of "size" 65535
+    // We are targetting a size (minus header) one byte under the limit less those 115 bytes
+    // (65421 for a block of "size" 65535 with upstream's limit of 64 KiB; Pixa's limit is 128 KiB)
     // This block will actually be larger because the header estimates is too small
+    // The second transaction is 78 bytes (one less byte for operation vector size) plus its
+    // operation: 33 bytes and its memo. The transfers of the first transaction and that memo fill
+    // what is left; the first transaction also has to pass the limit of a single transaction.
+    const size_t limit = HIVE_MIN_BLOCK_SIZE_LIMIT;
+    const size_t to_fill = limit - 1 - 115 - 79 - 78 - 33;
+    const size_t transfers = std::min( to_fill / 33, ( limit - 256 - 79 ) / 33 );
+    const size_t memo_size = to_fill - transfers * 33;
+    BOOST_REQUIRE( transfers >= 128 && transfers < 16384 ); // two bytes for the size of the operation vector
+    BOOST_REQUIRE( memo_size > 0 && memo_size < 128 );      // one byte for the size of the memo
+    // upstream's numbers: 1975 transfers and a memo of 55 characters
+    static_assert( ( 1024 * 64 - 1 - 115 - 79 - 78 - 33 ) - 1975 * 33 == 55 );
 
-    for( size_t i = 0; i < 1975; i++ )
+    for( size_t i = 0; i < transfers; i++ )
     {
       tx.operations.push_back( op );
     }
 
     push_transaction( tx, init_account_priv_key );
 
-    // Second transaction, tx minus op is 78 (one less byte for operation vector size)
-    // We need a 88 byte op. We need a 22 character memo (1 byte for length) 55 = 32 (old op) + 55 + 1
-    op.memo = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ123";
+    op.memo = std::string( memo_size, 'a' );
     tx.clear();
     tx.operations.push_back( op );
     push_transaction( tx, init_account_priv_key );

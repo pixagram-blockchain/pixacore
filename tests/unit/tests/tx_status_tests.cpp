@@ -184,7 +184,9 @@ BOOST_AUTO_TEST_CASE( regular_transactions )
       } );
     } );
 
-    ACTORS( PIXA_asset( 15'000 ), (alice)(bob)(carol)(dan) ); // extra RC for comments
+    // extra RC for comments (upstream: 15.000 for comments of 64 KiB). Pixa's are 128 KiB: with 30.000 a comment
+    // gets through one block it does not fit in and is dropped after the second, which the last one has to wait for.
+    ACTORS( PIXA_asset( 100'000 ), (alice)(bob)(carol)(dan) );
     generate_block();
 
     expectation_set check( *db );
@@ -225,7 +227,8 @@ BOOST_AUTO_TEST_CASE( regular_transactions )
     comment.parent_permlink = "test";
     comment.author = "bob";
     const std::string BODY_ELEMENT( "aaaaabbbbbcccccdddddeeeeefffffggggghhhhhiiiiijjjjj" );
-    const int BODY_ELEMENTS = 1300;
+    // nearly a whole block of the smallest size limit (upstream: 1300 elements for 64 KiB)
+    const int BODY_ELEMENTS = HIVE_MIN_BLOCK_SIZE_LIMIT / BODY_ELEMENT.size() - 10;
     comment.body = "";
     comment.body.reserve( BODY_ELEMENT.size() * BODY_ELEMENTS );
     for( int i = 0; i < BODY_ELEMENTS; ++i )

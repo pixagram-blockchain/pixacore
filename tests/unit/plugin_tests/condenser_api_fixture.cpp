@@ -110,7 +110,7 @@ void condenser_api_fixture::hf8_scenario( check_point_tester_t check_point_teste
   limit_order_create( "hf8ben", ASSET( "0.650 TBD" ), ASSET( "0.400 TESTS" ), false, fc::seconds( HIVE_MAX_LIMIT_ORDER_EXPIRATION ), 1, hf8ben_private_key );
   limit_order_create( "hf8ben", ASSET( "11.650 TESTS" ), ASSET( "11.400 TBD" ), false, fc::seconds( HIVE_MAX_LIMIT_ORDER_EXPIRATION ), 3, hf8ben_private_key );
 
-  // Regardless of the fixture configuration interest_operation & fill_order_operation appear in block 65 now.
+  // Regardless of the fixture configuration fill_order_operation appears in block 65 now (and no interest_operation: PXS pays no interest).
   // liquidity_reward_operation shows up in block 1200, see HIVE_LIQUIDITY_REWARD_BLOCKS and
   // assertion in database::get_liquidity_reward().
   check_point_tester( std::numeric_limits<uint32_t>::max() ); // <- no limit to max number of block generated inside.
@@ -294,8 +294,10 @@ void condenser_api_fixture::vesting_scenario( check_point_tester_t check_point_t
   // change must be at least (account_creation_fee) in HP.
   const auto price = db->get_dynamic_global_properties().get_vesting_share_price();
   const PIXA_asset fee = db->get_witness_schedule_object().median_props.account_creation_fee;
-  const VEST_asset min_delegation = ( fee * 10 ) * price;
-  const VEST_asset min_update = fee * price;
+  // Pixa creates accounts without fee: any delegation and any change of one is large enough then,
+  // and the two amounts only have to differ (the same operation twice would be a duplicate transaction).
+  const VEST_asset min_delegation = fee.amount > 0 ? ( fee * 10 ) * price : VEST_asset( 3'000'000 );
+  const VEST_asset min_update = fee.amount > 0 ? fee * price : VEST_asset( 1'000'000 );
   delegate_vest( "alice4ah", "carol4ah", min_delegation + min_update, alice4ah_private_key );
   withdraw_vesting( "alice4ah", VEST_asset( 123 ), alice4ah_private_key );
   // Now decrease delegation by min_update to trigger return_vesting_delegation_operation
