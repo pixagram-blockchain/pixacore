@@ -1003,6 +1003,52 @@ BOOST_AUTO_TEST_CASE( wire_format )
   fc::from_variant( json, from_json );
   BOOST_REQUIRE( fc::raw::pack_to_vector( from_json ) == packed );
 
+  BOOST_TEST_MESSAGE( "--- JSON: an offer that never expires is written 1969-12-31T23:59:59" );
+  {
+    // fc counts the seconds in 32 signed bits when it writes or reads a time, so a time after 2038-01-19T03:14:07
+    // is written 2^32 seconds early: time_point_sec::maximum(), the default expiration of an offer, is the last
+    // second of 1969 in every JSON the node writes (operations, database_api), and that is how indexers and
+    // clients have to read "never". The node reads its own spelling back and refuses the time written as 2106.
+    nft_list offer;
+    offer.author = "alice";
+    offer.permlink = "art";
+    offer.price = pxs( 1'000 );
+    BOOST_REQUIRE( offer.expiration == fc::time_point_sec::maximum() );
+    nft_operation listed;
+    listed.account = "alice";
+    listed.action = offer;
+    const operation never_ending = listed;
+    const std::vector< char > never_packed = fc::raw::pack_to_vector( never_ending );
+    const std::string written = fc::json::to_string( never_ending );
+    const std::string field = "\"expiration\":\"1969-12-31T23:59:59\"";
+    const size_t at = written.find( field );
+    BOOST_REQUIRE( at != std::string::npos );
+    const auto read = [&]( const std::string& text )
+    {
+      operation result;
+      fc::from_variant( fc::json::from_string( text, fc::json::format_validation_mode::full ), result );
+      return fc::raw::pack_to_vector( result );
+    };
+    BOOST_REQUIRE( read( written ) == never_packed );
+
+    std::string left_out = written; // what a client sends for an offer without an end
+    left_out.erase( at, field.size() + 1 ); // with the comma that follows
+    BOOST_REQUIRE( left_out.find( "expiration" ) == std::string::npos );
+    BOOST_REQUIRE( read( left_out ) == never_packed );
+
+    std::string as_2106 = written;
+    as_2106.replace( at, field.size(), "\"expiration\":\"2106-02-07T06:28:15\"" );
+    HIVE_REQUIRE_THROW( read( as_2106 ), fc::exception );
+    std::string after_2038 = written;
+    after_2038.replace( at, field.size(), "\"expiration\":\"2038-01-19T03:14:08\"" );
+    HIVE_REQUIRE_THROW( read( after_2038 ), fc::exception );
+    std::string latest = written;
+    latest.replace( at, field.size(), "\"expiration\":\"2038-01-19T03:14:07\"" );
+    operation ends_2038;
+    fc::from_variant( fc::json::from_string( latest, fc::json::format_validation_mode::full ), ends_2038 );
+    BOOST_REQUIRE( ends_2038.get< nft_operation >().action.get< nft_list >().expiration == fc::time_point_sec( 0x7fffffffu ) );
+  }
+
   BOOST_TEST_MESSAGE( "--- stateless validation" );
   operation_validate( op );
   {

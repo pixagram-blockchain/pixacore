@@ -52,7 +52,7 @@ nft\_list, nft\_unlist, nft\_buy, nft\_transfer
 | permlink       | Permlink of the minted post | my-artwork |
 | edition        | Number of the copy, 1 to 10,000. 0 is the reserve, in nft\_list, nft\_unlist and nft\_buy | 3 |
 | price          | nft\_list: asking price, in PXS. nft\_buy: has to equal the asking price | 50.000 PXS |
-| expiration     | nft\_list: the offer cannot be taken at or after this time. Leave it out for an offer that never expires: the node then sets 2106-02-07T06:28:15, which it writes in what it returns but refuses in JSON it receives, as it refuses any time after 2038-01-19T03:14:07 (fc's ISO time parser stops at 2^31 - 1 seconds) | 2027-02-01T00:00:00 |
+| expiration     | nft\_list: the offer cannot be taken at or after this time. Leave it out for an offer that never expires: the node then sets its latest time, 2106-02-07T06:28:15. In JSON the node counts a time in 32 signed bits: it refuses a time after 2038-01-19T03:14:07, and writes a later one 2^32 seconds early, so an offer that never expires reads `1969-12-31T23:59:59` in operations (also in HAF) and in `expiration` and `reserve_expiration` of database\_api. An indexer or a client reads a time before 1970 as that time plus 2^32 seconds | 2027-02-01T00:00:00 |
 | to             | nft\_transfer: the account that becomes the owner; `null` burns the copy | bob |
 
 A mint with the longest license fits in one transaction: Pixa transactions can be 128 KiB.
