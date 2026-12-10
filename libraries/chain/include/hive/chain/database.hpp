@@ -318,7 +318,7 @@ namespace chain {
       const savings_withdraw_object& get_savings_withdraw(  const account_name_type& owner, uint32_t request_id )const;
       const savings_withdraw_object* find_savings_withdraw( const account_name_type& owner, uint32_t request_id )const;
 
-      /// @name Native NFTs (HF32), defined in database_nft.cpp
+      /// @name Native NFTs (HF31), defined in database_nft.cpp
       /// @{
       /// An NFT is the minted root post (creator, permlink). Null when the post was not minted.
       const nft_object*         find_nft( const account_id_type& creator, const std::string& permlink )const;

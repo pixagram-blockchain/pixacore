@@ -77,6 +77,28 @@ BOOST_AUTO_TEST_CASE( get_witness_schedule_test )
 
   BOOST_TEST_MESSAGE( "get_active_witnesses / get_witness_schedule test" );
 
+  // Upstream starts with a change waiting in the future schedule: there the witnesses that were just voted in
+  // count for the majority version before they produce, with the version 0.0.0 they start from, and the version
+  // of the node comes back a schedule later. On Pixa a witness that does not produce is not counted (hardfork
+  // 29), the majority version never falls back and nothing waits here. The test makes a change the way a chain
+  // does: the witnesses raise the block size they accept and the median moves in the next future schedule.
+  BOOST_REQUIRE( condenser_api->get_witness_schedule( { true } ).future_changes.valid() == false );
+  const uint32_t raised_block_size = 2 * condenser_api->get_witness_schedule( { false } ).median_props.maximum_block_size;
+  BOOST_REQUIRE_LE( raised_block_size, uint32_t( HIVE_MAX_BLOCK_SIZE ) );
+  for( int i = 1; i <= 20; ++i )
+  {
+    const std::string name = "top" + std::to_string( i );
+    witness_update_operation update;
+    update.owner = name;
+    update.url = name + ".com";
+    update.block_signing_key = generate_private_key( name + "_witness" ).get_public_key();
+    update.props.maximum_block_size = raised_block_size;
+    update.fee = PIXA_asset( 1000 ).to_asset();
+    push_transaction( update, generate_private_key( name ) );
+  }
+  for( int i = 0; i <= HIVE_MAX_WITNESSES && !condenser_api->get_witness_schedule( { true } ).future_changes.valid(); ++i )
+    generate_block();
+
   auto scheduled_witnesses_1 = condenser_api->get_active_witnesses( { false } );
   auto active_schedule_1 = condenser_api->get_witness_schedule( { false } );
   ilog( "initial active schedule: ${active_schedule_1}", ( active_schedule_1 ) );
@@ -102,8 +124,12 @@ BOOST_AUTO_TEST_CASE( get_witness_schedule_test )
   }
   BOOST_REQUIRE_EQUAL( all_scheduled_witnesses_1[ HIVE_MAX_WITNESSES ], "" );
   BOOST_REQUIRE( full_schedule_1.future_changes.valid() == true );
-  BOOST_REQUIRE( full_schedule_1.future_changes->majority_version.valid() == true );
-  BOOST_REQUIRE( full_schedule_1.future_changes->majority_version.value() > active_schedule_1.majority_version );
+  BOOST_REQUIRE( full_schedule_1.future_changes->majority_version.valid() == false );
+  BOOST_REQUIRE( full_schedule_1.future_changes->median_props.valid() == true );
+  BOOST_REQUIRE( full_schedule_1.future_changes->median_props->maximum_block_size.valid() == true );
+  BOOST_REQUIRE_EQUAL( full_schedule_1.future_changes->median_props->maximum_block_size.value(), raised_block_size );
+  BOOST_REQUIRE( full_schedule_1.future_changes->median_props->account_creation_fee.valid() == false );
+  BOOST_REQUIRE_LT( active_schedule_1.median_props.maximum_block_size, raised_block_size );
 
   generate_blocks( db->head_block_time() + fc::seconds( 3 * 21 ), false ); // one full schedule
 
@@ -121,11 +147,11 @@ BOOST_AUTO_TEST_CASE( get_witness_schedule_test )
   BOOST_REQUIRE_EQUAL( active_schedule_2.miner_weight, active_schedule_1.miner_weight );
   BOOST_REQUIRE_EQUAL( active_schedule_2.witness_pay_normalization_factor, active_schedule_1.witness_pay_normalization_factor );
   BOOST_REQUIRE( active_schedule_2.median_props.account_creation_fee.to_asset() == active_schedule_1.median_props.account_creation_fee.to_asset() );
-  BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.maximum_block_size, active_schedule_1.median_props.maximum_block_size );
+  BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.maximum_block_size, raised_block_size ); // the future schedule became the active one
   BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.pxs_interest_rate, active_schedule_1.median_props.pxs_interest_rate );
   BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.account_subsidy_budget, active_schedule_1.median_props.account_subsidy_budget );
   BOOST_REQUIRE_EQUAL( active_schedule_2.median_props.account_subsidy_decay, active_schedule_1.median_props.account_subsidy_decay );
-  BOOST_REQUIRE( active_schedule_2.majority_version == full_schedule_1.future_changes->majority_version.value() );
+  BOOST_REQUIRE( active_schedule_2.majority_version == active_schedule_1.majority_version );
   BOOST_REQUIRE_EQUAL( active_schedule_2.max_voted_witnesses, active_schedule_1.max_voted_witnesses );
   BOOST_REQUIRE_EQUAL( active_schedule_2.max_miner_witnesses, active_schedule_1.max_miner_witnesses );
   BOOST_REQUIRE_EQUAL( active_schedule_2.max_runner_witnesses, active_schedule_1.max_runner_witnesses );
@@ -253,10 +279,11 @@ BOOST_AUTO_TEST_CASE( list_find_rc_accounts_test )
   // Call tested method.
   auto list_accounts = condenser_api->list_rc_accounts( { "alice", 10 } );
   // Verify the result is legacy serialized.
-  test_list_find_rc_accounts_result( list_accounts, 7 );
+  // initminer, miners, null, steem, steem.dao, temp and Pixa's three: pixa.omnibus (the treasury), pixa.rex, pixa.team
+  test_list_find_rc_accounts_result( list_accounts, 9 );
 
   // Call tested method.
-  std::vector< fc::variant > arg = { "hive.fund" };
+  std::vector< fc::variant > arg = { db->get_treasury_name() };
   auto find_accounts = condenser_api->find_rc_accounts( fc::variants( { arg } ) );
   // Verify the result is legacy serialized.
   test_list_find_rc_accounts_result( find_accounts, 1 );

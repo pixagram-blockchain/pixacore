@@ -2573,7 +2573,10 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 10 );
 
   int64_t new_vests = (get_vesting( "alice" ) - origin_alice_vests).amount.value;
-  int64_t new_vests_portion = new_vests / HIVE_VESTING_WITHDRAW_INTERVALS;
+  // what leaves alice every week: the chain rounds the weekly rate up, so it is one more than the
+  // thirteenth of the power down unless the amount divides by 13 (it does on Pixa, where the price of
+  // VESTS is a whole number; upstream's expectations were written as "+ 1")
+  int64_t new_vests_rate = ( new_vests + HIVE_VESTING_WITHDRAW_INTERVALS - 1 ) / HIVE_VESTING_WITHDRAW_INTERVALS;
 
   int64_t quarter = new_vests / 4;
   int64_t portion = quarter / HIVE_VESTING_WITHDRAW_INTERVALS;
@@ -2616,7 +2619,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 17 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( new_vests_portion + 1 );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( new_vests_rate );
   expected_alice_vests += VEST_asset( portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( portion );
   DAY_CHECK;
@@ -2628,7 +2631,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 24 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 2 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 2 * new_vests_rate );
   expected_alice_vests += VEST_asset( 2 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 2 * portion );
   DAY_CHECK;
@@ -2649,7 +2652,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 31 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 3 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 3 * new_vests_rate );
   expected_alice_vests += VEST_asset( 3 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 3 * portion );
   DAY_CHECK;
@@ -2669,7 +2672,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 38 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 4 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 4 * new_vests_rate );
   expected_alice_vests += VEST_asset( 4 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 4 * portion );
   DAY_CHECK;
@@ -2681,7 +2684,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 45 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 5 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 5 * new_vests_rate );
   expected_alice_vests += VEST_asset( 5 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 5 * portion );
   DAY_CHECK;
@@ -2701,7 +2704,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 52 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 6 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 6 * new_vests_rate );
   expected_alice_vests += VEST_asset( 6 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 6 * portion );
   DAY_CHECK;
@@ -2721,7 +2724,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 59 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 7 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 7 * new_vests_rate );
   expected_alice_vests += VEST_asset( 7 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 7 * portion );
   DAY_CHECK;
@@ -2741,7 +2744,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 66 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 8 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 8 * new_vests_rate );
   expected_alice_vests += VEST_asset( 8 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 8 * portion );
   DAY_CHECK;
@@ -2761,7 +2764,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 73 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 9 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 9 * new_vests_rate );
   expected_alice_vests += VEST_asset( 9 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 9 * portion );
   DAY_CHECK;
@@ -2781,7 +2784,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 80 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 10 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 10 * new_vests_rate );
   expected_alice_vests += VEST_asset( 10 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 10 * portion );
   DAY_CHECK;
@@ -2801,7 +2804,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 87 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 11 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 11 * new_vests_rate );
   expected_alice_vests += VEST_asset( 11 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 11 * portion );
   DAY_CHECK;
@@ -2821,7 +2824,7 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   GOTO_DAY( 94 );
   INTERVAL_REPORT( today );
 
-  expected_alice_vests  = initial_alice_vests - VEST_asset( 12 * (new_vests_portion + 1) );
+  expected_alice_vests  = initial_alice_vests - VEST_asset( 12 * new_vests_rate );
   expected_alice_vests += VEST_asset( 12 * portion );
   expected_bob_vests = initial_bob_vests + VEST_asset( 12 * portion );
   DAY_CHECK;
@@ -2842,8 +2845,12 @@ BOOST_AUTO_TEST_CASE( scenario_01 )
   INTERVAL_REPORT( today );
 
   expected_alice_vests  = initial_alice_vests - VEST_asset( new_vests );
-  expected_alice_vests += VEST_asset( quarter - 9 );
-  expected_bob_vests = initial_bob_vests + VEST_asset( quarter - 9 );
+  // a quarter of every payment is routed back, rounded down each time: twelve payments of the
+  // weekly rate and the rest in the last one (upstream: quarter - 9 with its amounts)
+  const int64_t routed = ( HIVE_VESTING_WITHDRAW_INTERVALS - 1 ) * ( new_vests_rate / 4 )
+    + ( new_vests - ( HIVE_VESTING_WITHDRAW_INTERVALS - 1 ) * new_vests_rate ) / 4;
+  expected_alice_vests += VEST_asset( routed );
+  expected_bob_vests = initial_bob_vests + VEST_asset( routed );
   BOOST_REQUIRE_EQUAL( get_vesting( "alice" ), get_vesting( "bob" ) );
   DAY_CHECK;
   

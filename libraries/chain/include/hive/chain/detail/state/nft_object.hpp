@@ -12,7 +12,7 @@ namespace hive { namespace chain {
 using hive::protocol::asset;
 
 /**
-  * A minted post (HF32).
+  * A minted post (HF31).
   *
   * Consensus keeps no post content, and the object that holds a post's permlink is removed when
   * the post is paid out, so the NFT stores its own identity: the creator and the permlink. Its terms
@@ -129,7 +129,7 @@ private:
 };
 
 /**
-  * One numbered copy of a minted post (HF32): who owns it and whether it is offered for sale.
+  * One numbered copy of a minted post (HF31): who owns it and whether it is offered for sale.
   *
   * Created the first time the copy is offered or leaves its creator; before that the copy has no
   * object and is in the reserve of the creator (see nft_object). Removed only when the creator

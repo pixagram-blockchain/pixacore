@@ -1491,7 +1491,9 @@ BOOST_AUTO_TEST_CASE( generating_payments_03 )
       `tester02` - got payout, because voted for his proposal
     */
     ilog("");
-    payment_checker( { PXS_asset( 3'000 ), PXS_asset( 1'000 ), PXS_asset( 2'083'236 ) } );
+    // the third proposal is paid what the treasury can pay in an hour. Upstream: 2083.236 here and
+    // 4166.840 below; Pixa's treasury receives 15% of the inflation, not 10%, so it holds a little more
+    payment_checker( { PXS_asset( 3'000 ), PXS_asset( 1'000 ), PXS_asset( 2'083'681 ) } );
 
     {
       BOOST_TEST_MESSAGE( "Proxy doesn't exist. Now proposal with id = 3 has the most votes. This proposal grabs all payouts." );
@@ -1505,7 +1507,7 @@ BOOST_AUTO_TEST_CASE( generating_payments_03 )
       `tester02` - got payout, because voted for his proposal
     */
     ilog("");
-    payment_checker( { PXS_asset( 3'000 ), PXS_asset( 1'000 ), PXS_asset( 4'166'840 ) } );
+    payment_checker( { PXS_asset( 3'000 ), PXS_asset( 1'000 ), PXS_asset( 4'167'849 ) } );
 
     validate_database();
   }

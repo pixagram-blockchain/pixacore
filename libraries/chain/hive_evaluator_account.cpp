@@ -630,7 +630,7 @@ void set_reset_account_evaluator::do_apply( const set_reset_account_operation& o
 {
   HIVE_CHAIN_UNREACHABLE_CODE_ASSERT( false && "Set Reset Account Operation is currently disabled.", "Operation disabled." );
   //related to reset_account_operation (see discussion in https://github.com/steemit/steem/issues/240), a placeholder
-  //that was never put in active use; its operation number was given to nft_operation in HF32
+  //that was never put in active use; its operation number was given to nft_operation in HF31
 }
 
 } } // hive::chain

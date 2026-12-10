@@ -61,7 +61,7 @@ namespace hive { namespace protocol {
         cancel_transfer_from_savings_operation, // 34
         custom_binary_operation, // 35
         decline_voting_rights_operation, // 36
-        nft_operation, // 37 (HF32; the number of the never used reset_account_operation placeholder)
+        nft_operation, // 37 (HF31; the number of the never used reset_account_operation placeholder)
         set_reset_account_operation, // 38
         claim_reward_balance_operation, // 39
         delegate_vesting_shares_operation, // 40

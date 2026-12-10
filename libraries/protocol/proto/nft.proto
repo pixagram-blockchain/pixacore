@@ -98,7 +98,7 @@ message nft_action {
   }
 }
 
-/* The operation of the native NFT feature (hardfork 32). It carries one action: mint a post,
+/* The operation of the native NFT feature (hardfork 31). It carries one action: mint a post,
  * list an edition for sale, withdraw the offer, buy it or transfer it.
  * {account} is the actor of the action and signs with the active authority.
  */

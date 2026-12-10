@@ -1,12 +1,13 @@
 #ifdef IS_TEST_NET
 
-// Hardfork 32: native NFTs (nft_operation, libraries/chain/nft_evaluator.cpp), the new voting bar
+// Hardfork 31: native NFTs (nft_operation, libraries/chain/nft_evaluator.cpp), the new voting bar
 // (database_hardfork.cpp, util/manabar.hpp, hf20_vote_evaluator) and the author reward curve
 // (util/reward.cpp, util/reward_ceiling.cpp, database::process_comment_cashout).
 
 #include <boost/test/unit_test.hpp>
 
 #include <hive/chain/database.hpp>
+#include <hive/chain/detail/state/hardfork_property_object.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
 #include <hive/chain/detail/state/comment_object_multiindex.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
@@ -44,10 +45,10 @@ static_assert( nft_action::tag< nft_mint >::value == 0 && nft_action::tag< nft_l
 
 namespace
 {
-struct hf32_database_fixture : hardfork_database_fixture
+struct hf31_pixa_database_fixture : hardfork_database_fixture
 {
-  hf32_database_fixture()
-    : hardfork_database_fixture( database_fixture::shared_file_size_small, HIVE_HARDFORK_1_31 )
+  hf31_pixa_database_fixture()
+    : hardfork_database_fixture( database_fixture::shared_file_size_small, HIVE_HARDFORK_1_30 )
   {
     generate_block();
   }
@@ -56,9 +57,9 @@ struct hf32_database_fixture : hardfork_database_fixture
   {
     // A direct set_hardfork in a pending session is undone by generate_block.
     // Replay this activation in the debug transaction committed by that block.
-    db_plugin->debug_update( []( database& chain ) { chain.set_hardfork( HIVE_HARDFORK_1_32 ); } );
+    db_plugin->debug_update( []( database& chain ) { chain.set_hardfork( HIVE_HARDFORK_1_31 ); } );
     generate_block();
-    BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_NFT ) );
+    BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_NFT ) );
   }
 
   nft_operation mint( const std::string& account, const std::string& permlink, uint16_t royalty = 0,
@@ -200,7 +201,7 @@ const std::string longest_license()
 }
 }
 
-BOOST_FIXTURE_TEST_SUITE( hf32_tests, hf32_database_fixture )
+BOOST_FIXTURE_TEST_SUITE( hf31_pixa_tests, hf31_pixa_database_fixture )
 
 BOOST_AUTO_TEST_CASE( nothing_changes_before_the_hardfork )
 { try {
@@ -209,9 +210,9 @@ BOOST_AUTO_TEST_CASE( nothing_changes_before_the_hardfork )
   post_comment( "alice", "art", "title", "body", "pixelart", alice_post_key );
   generate_block();
 
-  BOOST_REQUIRE( !db->has_hardfork( HIVE_HARDFORK_1_32_NFT ) );
+  BOOST_REQUIRE( !db->has_hardfork( HIVE_HARDFORK_1_31_NFT ) );
   HIVE_REQUIRE_ASSERT( push_transaction( mint( "alice", "art" ), alice_private_key ),
-    "_db.has_hardfork( HIVE_HARDFORK_1_32_NFT ) && \"nft_operation\"" );
+    "_db.has_hardfork( HIVE_HARDFORK_1_31_NFT ) && \"nft_operation\"" );
   BOOST_REQUIRE( db->find_nft( account_name_type( "alice" ), "art" ) == nullptr );
 
   // a post can still be edited and deleted as before
@@ -220,6 +221,60 @@ BOOST_AUTO_TEST_CASE( nothing_changes_before_the_hardfork )
   delete_comment( "alice", "art", alice_post_key );
   generate_block();
   validate_database();
+} FC_LOG_AND_RETHROW() }
+
+// One hardfork carries the features that releases before 1.31.0 split over the numbers 31 and 32.
+static_assert( HIVE_NUM_HARDFORKS == HIVE_HARDFORK_1_31, "hardfork 31 is the last one of this version" );
+static_assert( HIVE_HARDFORK_1_31_NFT == HIVE_HARDFORK_1_31 && HIVE_HARDFORK_1_31_VOTING_BAR == HIVE_HARDFORK_1_31 &&
+  HIVE_HARDFORK_1_31_REWARD_CEILING == HIVE_HARDFORK_1_31 && HIVE_HARDFORK_1_31_RC_IS_CONSENSUS == HIVE_HARDFORK_1_31,
+  "NFTs, the voting bar, the reward curve and upstream's hardfork 29 belong to hardfork 31" );
+
+BOOST_AUTO_TEST_CASE( one_hardfork_carries_everything )
+{ try {
+  BOOST_REQUIRE( HIVE_BLOCKCHAIN_VERSION == version( 1, 31, 0 ) );
+  BOOST_REQUIRE( HIVE_BLOCKCHAIN_HARDFORK_VERSION == HIVE_HARDFORK_1_31_VERSION );
+
+  const hardfork_property_object& hardforks = db->get_hardfork_property_object();
+  const reward_fund_object& fund = db->get_reward_fund();
+  const dynamic_global_property_object& gpo = db->get_dynamic_global_properties();
+
+  BOOST_TEST_MESSAGE( "--- at hardfork 30: none of it" );
+  BOOST_REQUIRE_EQUAL( hardforks.last_hardfork, uint32_t( HIVE_HARDFORK_1_30 ) );
+  BOOST_REQUIRE( !db->has_hardfork( HIVE_HARDFORK_1_31 ) );
+  BOOST_REQUIRE( fund.get_author_reward_curve() == convergent_linear );
+  BOOST_REQUIRE( fund.get_author_reward_ceiling() == 0 );
+  BOOST_REQUIRE_EQUAL( gpo.get_voting_mana_regeneration_seconds(), HIVE_VOTING_MANA_REGENERATION_SECONDS );
+  BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), HIVE_DELEGATION_RETURN_PERIOD_HF20 );
+
+  activate();
+
+  BOOST_TEST_MESSAGE( "--- one block later: all of it, and no hardfork left to apply" );
+  BOOST_REQUIRE_EQUAL( hardforks.last_hardfork, uint32_t( HIVE_NUM_HARDFORKS ) );
+  BOOST_REQUIRE( hardforks.current_hardfork_version == HIVE_HARDFORK_1_31_VERSION );
+  BOOST_REQUIRE_EQUAL( hardforks.processed_hardforks.size(), size_t( HIVE_NUM_HARDFORKS + 1 ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_NFT ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_VOTING_BAR ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_REWARD_CEILING ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_RC_IS_CONSENSUS ) );
+  BOOST_REQUIRE( fund.get_author_reward_curve() == capped_quadratic );
+  BOOST_REQUIRE( fund.get_curation_reward_curve() == convergent_square_root ); // curation keeps its curve
+  BOOST_REQUIRE_EQUAL( gpo.get_voting_mana_regeneration_seconds(), uint32_t( PIXA_HF31_VOTING_MANA_REGENERATION_SECONDS ) );
+  BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), uint32_t( PIXA_HF31_DELEGATION_RETURN_PERIOD ) );
+  validate_database();
+} FC_LOG_AND_RETHROW() }
+
+BOOST_AUTO_TEST_CASE( test_chain_vesting_price )
+{ try {
+  // Test builds start from the test genesis, 0.001800 VESTS a coin, and hardfork 1 splits every VESTS into
+  // 1000000 there as it does upstream: 1800 VESTS a coin, the price the amounts of the tests inherited from
+  // upstream assume. Mainnet, and a test chain that asks for Pixagram's genesis allocations, start at
+  // Pixagram's price and are not split (database_api_genesis_tests/pixa_genesis_vests_are_not_split).
+  // Nothing moves the price afterwards on Pixa: the inflation pays nothing into the vesting fund.
+  const dynamic_global_property_object& gpo = db->get_dynamic_global_properties();
+  BOOST_REQUIRE_EQUAL( PIXA_asset( 1'000 ) * gpo.get_vesting_share_price(), VEST_asset( 1'800'000'000ll ) );
+  BOOST_REQUIRE_EQUAL( gpo.get_vesting_reward_percent(), 0 );
+  generate_blocks( 2 * HIVE_MAX_WITNESSES );
+  BOOST_REQUIRE_EQUAL( PIXA_asset( 1'000 ) * gpo.get_vesting_share_price(), VEST_asset( 1'800'000'000ll ) );
 } FC_LOG_AND_RETHROW() }
 
 BOOST_AUTO_TEST_CASE( mint_rules )
@@ -781,7 +836,7 @@ BOOST_AUTO_TEST_CASE( voting_bar )
 
   activate();
   BOOST_TEST_MESSAGE( "--- after it: 3% per full vote, 6 days 16 hours to refill, 7 days to return lent stake" );
-  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_VOTING_BAR ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_VOTING_BAR ) );
   BOOST_REQUIRE_EQUAL( gpo.get_voting_mana_regeneration_seconds(), 576'000u );
   BOOST_REQUIRE_EQUAL( gpo.get_vote_power_reserve_rate(), 5u );
   BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), 604'800u );
@@ -805,7 +860,7 @@ BOOST_AUTO_TEST_CASE( voting_bar )
     delegate_vest( "eve", "dave", lent, eve_private_key );
     generate_block();
     delegate_vest( "eve", "dave", VEST_asset( 0 ), eve_private_key );
-    const fc::time_point_sec late_return = db->head_block_time() + fc::seconds( PIXA_HF32_DELEGATION_RETURN_PERIOD );
+    const fc::time_point_sec late_return = db->head_block_time() + fc::seconds( PIXA_HF31_DELEGATION_RETURN_PERIOD );
     BOOST_REQUIRE_EQUAL( returns.size(), 2u );
     BOOST_REQUIRE( ( ++returns.begin() )->get_expiration_time() == late_return );
     generate_block();
@@ -948,6 +1003,52 @@ BOOST_AUTO_TEST_CASE( wire_format )
   fc::from_variant( json, from_json );
   BOOST_REQUIRE( fc::raw::pack_to_vector( from_json ) == packed );
 
+  BOOST_TEST_MESSAGE( "--- JSON: an offer that never expires is written 1969-12-31T23:59:59" );
+  {
+    // fc counts the seconds in 32 signed bits when it writes or reads a time, so a time after 2038-01-19T03:14:07
+    // is written 2^32 seconds early: time_point_sec::maximum(), the default expiration of an offer, is the last
+    // second of 1969 in every JSON the node writes (operations, database_api), and that is how indexers and
+    // clients have to read "never". The node reads its own spelling back and refuses the time written as 2106.
+    nft_list offer;
+    offer.author = "alice";
+    offer.permlink = "art";
+    offer.price = pxs( 1'000 );
+    BOOST_REQUIRE( offer.expiration == fc::time_point_sec::maximum() );
+    nft_operation listed;
+    listed.account = "alice";
+    listed.action = offer;
+    const operation never_ending = listed;
+    const std::vector< char > never_packed = fc::raw::pack_to_vector( never_ending );
+    const std::string written = fc::json::to_string( never_ending );
+    const std::string field = "\"expiration\":\"1969-12-31T23:59:59\"";
+    const size_t at = written.find( field );
+    BOOST_REQUIRE( at != std::string::npos );
+    const auto read = [&]( const std::string& text )
+    {
+      operation result;
+      fc::from_variant( fc::json::from_string( text, fc::json::format_validation_mode::full ), result );
+      return fc::raw::pack_to_vector( result );
+    };
+    BOOST_REQUIRE( read( written ) == never_packed );
+
+    std::string left_out = written; // what a client sends for an offer without an end
+    left_out.erase( at, field.size() + 1 ); // with the comma that follows
+    BOOST_REQUIRE( left_out.find( "expiration" ) == std::string::npos );
+    BOOST_REQUIRE( read( left_out ) == never_packed );
+
+    std::string as_2106 = written;
+    as_2106.replace( at, field.size(), "\"expiration\":\"2106-02-07T06:28:15\"" );
+    HIVE_REQUIRE_THROW( read( as_2106 ), fc::exception );
+    std::string after_2038 = written;
+    after_2038.replace( at, field.size(), "\"expiration\":\"2038-01-19T03:14:08\"" );
+    HIVE_REQUIRE_THROW( read( after_2038 ), fc::exception );
+    std::string latest = written;
+    latest.replace( at, field.size(), "\"expiration\":\"2038-01-19T03:14:07\"" );
+    operation ends_2038;
+    fc::from_variant( fc::json::from_string( latest, fc::json::format_validation_mode::full ), ends_2038 );
+    BOOST_REQUIRE( ends_2038.get< nft_operation >().action.get< nft_list >().expiration == fc::time_point_sec( 0x7fffffffu ) );
+  }
+
   BOOST_TEST_MESSAGE( "--- stateless validation" );
   operation_validate( op );
   {
@@ -1087,7 +1188,7 @@ BOOST_AUTO_TEST_CASE( resource_credits )
   BOOST_REQUIRE_EQUAL( reserve_offer_cost[ resource_state_bytes ], withdraw_cost[ resource_state_bytes ] ); // the transaction only
   BOOST_REQUIRE_EQUAL( reserve_sale_cost[ resource_state_bytes ], offer_cost[ resource_state_bytes ] );
 
-  // a removed delegation is held for the return period in force: 5 days, then 7 from hardfork 32
+  // a removed delegation is held for the return period in force: 5 days, then 7 from hardfork 31
   signed_transaction removal;
   delegate_vesting_shares_operation undelegate;
   undelegate.delegator = "alice";
@@ -1097,7 +1198,7 @@ BOOST_AUTO_TEST_CASE( resource_credits )
   removal.set_expiration( db->head_block_time() + HIVE_MAX_TIME_UNTIL_EXPIRATION );
   count_resources_result five_days, seven_days;
   count_resources( removal, fc::raw::pack_size( removal ), five_days, db->head_block_time(), true, HIVE_DELEGATION_RETURN_PERIOD_HF20 );
-  count_resources( removal, fc::raw::pack_size( removal ), seven_days, db->head_block_time(), true, PIXA_HF32_DELEGATION_RETURN_PERIOD );
+  count_resources( removal, fc::raw::pack_size( removal ), seven_days, db->head_block_time(), true, PIXA_HF31_DELEGATION_RETURN_PERIOD );
   const state_object_size_info sizes;
   BOOST_REQUIRE_EQUAL( sizes.vesting_delegation_expiration_hourly_size * 5 * 24, sizes.vesting_delegation_expiration_object_size );
   BOOST_REQUIRE_EQUAL( seven_days[ resource_state_bytes ] - five_days[ resource_state_bytes ],
@@ -1106,9 +1207,9 @@ BOOST_AUTO_TEST_CASE( resource_credits )
 
 BOOST_AUTO_TEST_CASE( reward_ceiling )
 { try {
-  BOOST_TEST_MESSAGE( "Testing: the author reward curve of hardfork 32" );
+  BOOST_TEST_MESSAGE( "Testing: the author reward curve of hardfork 31" );
   using namespace hive::chain::util;
-  static_assert( PIXA_REWARD_FLOOR == 5 * HIVE_1_PERCENT && PIXA_REWARD_CEILING == 290 * HIVE_1_PERCENT &&
+  static_assert( PIXA_REWARD_FLOOR == 30 * HIVE_1_PERCENT && PIXA_REWARD_CEILING == 290 * HIVE_1_PERCENT &&
     PIXA_REWARD_ANCHOR_SHARE == 50 * HIVE_1_PERCENT && PIXA_REWARD_ANCHOR_POST_LIMIT == 4,
     "The expected values of this test are for these settings" );
   const int64_t most = std::numeric_limits< int64_t >::max();
@@ -1120,27 +1221,29 @@ BOOST_AUTO_TEST_CASE( reward_ceiling )
 
   // The expected values of this first part come from the reference model,
   // doc/devs/reward_ceiling_reference.py.
-  BOOST_TEST_MESSAGE( "--- the curve: a vote is worth 5% of the ceiling on the smallest post, more with every vote, never more than the ceiling" );
+  BOOST_TEST_MESSAGE( "--- the curve: a vote is worth 30% of the ceiling on the smallest post, more with every vote, never more than the ceiling" );
   BOOST_REQUIRE_EQUAL( claim( 12'345, 0 ), 12'345u ); // no ceiling yet: every vote counts in full
   BOOST_REQUIRE_EQUAL( claim( 1, 1'000'000 ), 0u );
-  BOOST_REQUIRE_EQUAL( claim( 19, 1'000'000 ), 0u );
-  BOOST_REQUIRE_EQUAL( claim( 20, 1'000'000 ), 1u );
-  BOOST_REQUIRE_EQUAL( claim( 1'000, 1'000'000 ), 51u );             // 1,000 * ( 1,000 + 50,000 ) / 1,000,000
-  BOOST_REQUIRE_EQUAL( claim( 100'000, 1'000'000 ), 15'000u );
-  BOOST_REQUIRE_EQUAL( claim( 949'999, 1'000'000 ), 949'998u );
-  BOOST_REQUIRE_EQUAL( claim( 950'000, 1'000'000 ), 950'000u );      // from 95% of the ceiling on a vote counts in full
-  BOOST_REQUIRE_EQUAL( claim( 950'001, 1'000'000 ), 950'001u );
+  BOOST_REQUIRE_EQUAL( claim( 3, 1'000'000 ), 0u );
+  BOOST_REQUIRE_EQUAL( claim( 4, 1'000'000 ), 1u );
+  BOOST_REQUIRE_EQUAL( claim( 1'000, 1'000'000 ), 301u );            // 1,000 * ( 1,000 + 300,000 ) / 1,000,000
+  BOOST_REQUIRE_EQUAL( claim( 100'000, 1'000'000 ), 40'000u );
+  BOOST_REQUIRE_EQUAL( claim( 699'999, 1'000'000 ), 699'998u );
+  BOOST_REQUIRE_EQUAL( claim( 700'000, 1'000'000 ), 700'000u );      // from 70% of the ceiling on a vote counts in full
+  BOOST_REQUIRE_EQUAL( claim( 700'001, 1'000'000 ), 700'001u );
   BOOST_REQUIRE_EQUAL( claim( 2'000'000, 1'000'000 ), 2'000'000u );  // and no more than that, however big the post
   BOOST_REQUIRE_EQUAL( claim( 7, 1 ), 7u );
-  BOOST_REQUIRE_EQUAL( claim( 7, 19 ), 2u );                         // a ceiling too small to have a floor
+  BOOST_REQUIRE_EQUAL( claim( 2, 3 ), 1u );                          // a ceiling too small to have a floor
+  BOOST_REQUIRE_EQUAL( claim( 7, 3 ), 7u );
+  BOOST_REQUIRE_EQUAL( claim( 7, 19 ), 4u );                         // 7 * ( 7 + 5 ) / 19
   BOOST_REQUIRE_EQUAL( claim( 30, 19 ), 30u );
   BOOST_REQUIRE_EQUAL( claim( most, uint64_t( most ) ), uint64_t( most ) );
   BOOST_REQUIRE_EQUAL( claim( most, 1 ), uint64_t( most ) );
   BOOST_REQUIRE_EQUAL( claim( most, uint64_t( most / 2 ) ), uint64_t( most ) );
-  BOOST_REQUIRE_EQUAL( claim( most / 3, uint64_t( most ) ), 1'178'541'982'486'999'130ull );
-  for( uint64_t ceiling : { 1ull, 19ull, 1'000'000ull, 1'736'340'000ull, 4'000'000'000'000'000'000ull } )
+  BOOST_REQUIRE_EQUAL( claim( most / 3, uint64_t( most ) ), 1'947'156'318'891'563'781ull );
+  for( uint64_t ceiling : { 1ull, 3ull, 19ull, 1'000'000ull, 1'736'340'000ull, 4'000'000'000'000'000'000ull } )
   {
-    const uint64_t floor = ceiling / 20;
+    const uint64_t floor = fc::uint128_to_uint64( ( fc::uint128_t( ceiling ) * PIXA_REWARD_FLOOR ) / HIVE_100_PERCENT );
     for( int64_t r = 1; r < 4'000'000'000'000'000'000ll; r += r / 3 + 1 )
     {
       const uint64_t whole = claim( r, ceiling );
@@ -1319,7 +1422,7 @@ BOOST_AUTO_TEST_CASE( reward_ceiling )
   decay_vote_histogram( waiting, HIVE_BLOCK_INTERVAL, decay_seconds );
 
   activate();
-  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_32_REWARD_CEILING ) );
+  BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_REWARD_CEILING ) );
   BOOST_REQUIRE( fund.get_author_reward_curve() == capped_quadratic );
   BOOST_REQUIRE( fund.get_curation_reward_curve() == convergent_square_root ); // curation keeps its curve
   BOOST_REQUIRE( fund.get_content_constant() == HIVE_CONTENT_CONSTANT_HF21 ); // and its constant
@@ -1381,14 +1484,15 @@ BOOST_AUTO_TEST_CASE( reward_ceiling )
     BOOST_REQUIRE_CLOSE( double( paid[ post.first ] ),
       double( paid[ "mallory" ] ) * double( claim( post.second, ceiling ) ) / double( claim( huge, ceiling ) ), 1.0 );
   }
-  // so a vote on the post everybody voted for is worth more than twice a vote on a post with one vote,
-  // which is worth more than twice a vote on the post with a tenth of a vote; and never twenty times more
+  // so a vote on the post everybody voted for is worth about one and a half times a vote on a post with
+  // one vote, which is worth nearly twice a vote on the post with a tenth of a vote; and the vote worth
+  // the least is never worth less than the floor, 30% of the vote worth the most
   const double per_vote_huge = double( paid[ "mallory" ] ) / double( huge );
   const double per_vote_own = double( paid[ "alice" ] ) / double( own );
   const double per_vote_tiny = double( paid[ "trent" ] ) / double( tiny );
-  BOOST_REQUIRE( per_vote_huge > 2 * per_vote_own );
-  BOOST_REQUIRE( per_vote_own > 2 * per_vote_tiny );
-  BOOST_REQUIRE( per_vote_huge < 20 * per_vote_tiny );
+  BOOST_REQUIRE( per_vote_huge > 1.4 * per_vote_own );
+  BOOST_REQUIRE( per_vote_own > 1.7 * per_vote_tiny );
+  BOOST_REQUIRE( per_vote_tiny * HIVE_100_PERCENT > per_vote_huge * PIXA_REWARD_FLOOR );
   validate_database();
 
   BOOST_TEST_MESSAGE( "--- the next block reads its ceiling from the posts just paid" );

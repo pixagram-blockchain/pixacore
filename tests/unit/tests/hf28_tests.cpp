@@ -41,6 +41,7 @@
 #include <hive/chain/detail/state/withdraw_vesting_route_object_multiindex.hpp>
 
 #include <hive/protocol/transaction_util.hpp>
+#include <hive/protocol/hive_custom_operations.hpp>
 
 #include "../db_fixture/clean_database_fixture.hpp"
 
@@ -1752,6 +1753,17 @@ BOOST_AUTO_TEST_CASE( vote_stabilization )
     vest( "anticarol", PIXA_asset( 1'000'000 ) );
     generate_block();
 
+    // The checks below are about the cost of a vote being rounded up: 49 full votes fit in a bar, the
+    // 50th is a little short. That takes a stake that is no multiple of 50, as upstream's test stakes
+    // are and as stakes on a live chain are (rewards are paid in VESTS of any amount). On Pixa's test
+    // chain the price of VESTS is exact, a vested amount is always a multiple of 50 and 50 votes would
+    // empty a bar exactly. alice lends each voter an amount that ends in 7, the same for the four of
+    // them so that their votes stay equal.
+    for( const char* voter : { "bob", "carol", "antibob", "anticarol" } )
+      delegate_vest( "alice", voter, VEST_asset( 200'000'000'007ll ), alice_private_key );
+    generate_block();
+    BOOST_REQUIRE_EQUAL( ( get_vesting( "carol" ).amount.value + 200'000'000'007ll ) % 50, 7 );
+
     // create root post
     post_comment( "alice", "test", "test", "test", "category", alice_post_key );
     generate_block();
@@ -1808,7 +1820,11 @@ BOOST_AUTO_TEST_CASE( vote_stabilization )
 
     BOOST_TEST_MESSAGE( "Testing consecutive single block votes and downvotes after HF28" );
 
-    inject_hardfork( HIVE_BLOCKCHAIN_VERSION.minor_v() );
+    // Hardfork 28 itself, not the latest one: on Pixa hardfork 30 changes the dust deduction and
+    // hardfork 31 the cost of a vote and the refill time, which have their own cases (hf30_tests,
+    // hf31_pixa_tests). The numbers below (49 votes, 12 downvotes, a tenth of a day) are those of
+    // a 2% vote on a bar that refills in 5 days.
+    inject_hardfork( HIVE_HARDFORK_1_28 );
 
     // upvote replies with 'carol' - she can only cast 49 full powered votes before her mana
     // is gone
@@ -1893,6 +1909,23 @@ BOOST_AUTO_TEST_CASE( empty_voting )
     post_comment( "alice", "test", "test", "test", "category", alice_post_key );
     generate_block();
 
+    // Upstream's account creation fee leaves a new account some resource credits, enough to send a vote
+    // without any stake. Pixa creates accounts without fee: alice lends the four voters resource
+    // credits, which pay for their transactions and give no voting power.
+    {
+      delegate_rc_operation lend;
+      lend.from = "alice";
+      lend.delegatees = { "bob", "carol", "antibob", "anticarol" };
+      lend.max_rc = 100'000'000;
+      custom_json_operation lend_op;
+      lend_op.required_posting_auths.insert( "alice" );
+      lend_op.id = HIVE_RC_CUSTOM_OPERATION_ID;
+      lend_op.json = fc::json::to_string( hive::protocol::rc_custom_operation( lend ) );
+      push_transaction( lend_op, alice_post_key );
+      generate_block();
+      BOOST_REQUIRE_EQUAL( get_vesting( "bob" ).amount.value, 0 );
+    }
+
     // voting requires exactly as much mana as is used - zero in this case since bob has no stake
     vote( "alice", "test", "bob", HIVE_100_PERCENT, bob_post_key );
     // downvoting requires more than is used - it is probably a bug
@@ -1902,7 +1935,9 @@ BOOST_AUTO_TEST_CASE( empty_voting )
 
     BOOST_TEST_MESSAGE( "Testing voting and downvoting with no mana after HF28" );
 
-    inject_hardfork( HIVE_BLOCKCHAIN_VERSION.minor_v() );
+    // Hardfork 28 itself: from hardfork 31 resource credits are part of consensus, and an account
+    // without stake cannot send a transaction at all.
+    inject_hardfork( HIVE_HARDFORK_1_28 );
 
     vote( "alice", "test", "carol", HIVE_100_PERCENT, carol_post_key );
     // even though it is probably a bug and it was actually fixed briefly, final decision was to not change it
@@ -2122,6 +2157,10 @@ BOOST_AUTO_TEST_CASE( global_witness_props_change_noticed_after_hf_test )
 
     inject_hardfork( HIVE_HARDFORK_1_27 );
 
+    // Pixa's genesis sets the account creation fee to zero, on the witnesses and in the schedule;
+    // the checks below start from the default of a witness
+    set_account_creation_fee( default_fee );
+
     const auto& wso = db->get_witness_schedule_object();
     const auto& future_wso = db->get_future_witness_schedule_object();
     const auto& dgpo = db->get_dynamic_global_properties();
@@ -2204,6 +2243,10 @@ BOOST_AUTO_TEST_CASE( global_witness_props_change_applied_after_hf_test )
     // before hardfork, but they become officially active after
 
     inject_hardfork( HIVE_HARDFORK_1_27 );
+
+    // Pixa's genesis sets the account creation fee to zero, on the witnesses and in the schedule;
+    // the checks below start from the default of a witness
+    set_account_creation_fee( default_fee );
 
     const auto& wso = db->get_witness_schedule_object();
     const auto& future_wso = db->get_future_witness_schedule_object();

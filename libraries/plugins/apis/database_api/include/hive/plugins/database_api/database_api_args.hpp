@@ -518,7 +518,7 @@ struct find_recurrent_transfers_return
 };
 
 
-/* NFTs (HF32) */
+/* NFTs (HF31) */
 
 typedef void_type get_nft_params_args;
 

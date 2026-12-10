@@ -2,7 +2,7 @@
 # Run chain_test suites in parallel (same behavior as CI)
 #
 # Usage:
-#   ./scripts/run_chain_tests_parallel.sh [path/to/chain_test] [parallelism]
+#   ./scripts/run_chain_tests_parallel.sh [path/to/chain_test] [parallelism] [seconds per suite]
 #
 # Examples:
 #   ./scripts/run_chain_tests_parallel.sh                           # Auto-detect in build/
@@ -29,17 +29,21 @@ kill_tree() {
 cleanup() {
     local exit_code=$?
     trap - INT TERM EXIT
-    # Only show interrupt message and kill processes if actually interrupted
-    if [ $exit_code -ne 0 ] || [ -n "$INTERRUPTED" ]; then
+    if [ -n "$INTERRUPTED" ]; then
         echo ""
         echo "Interrupted, killing all test processes..."
-        if [ -n "$PARALLEL_PID" ]; then
-            kill_tree $PARALLEL_PID TERM
-            sleep 0.5
-            kill_tree $PARALLEL_PID KILL
-        fi
+    fi
+    # Whatever ended the script, leave no test process behind
+    if [ -n "$PARALLEL_PID" ] && kill -0 "$PARALLEL_PID" 2>/dev/null; then
+        kill_tree $PARALLEL_PID TERM
+        sleep 0.5
+        kill_tree $PARALLEL_PID KILL
+    fi
+    # 130 only for an interruption: failed suites end the script with 1
+    if [ -n "$INTERRUPTED" ]; then
         exit 130
     fi
+    exit $exit_code
 }
 interrupt_handler() {
     INTERRUPTED=1
@@ -50,6 +54,8 @@ trap cleanup EXIT
 
 CHAIN_TEST="${1:-}"
 PARALLELISM="${2:-6}"
+# Seconds a suite may run before it is stopped (slower machines need more than the default)
+SUITE_TIMEOUT="${3:-${CHAIN_TEST_SUITE_TIMEOUT:-600}}"
 
 # Auto-detect chain_test if not provided
 if [ -z "$CHAIN_TEST" ]; then
@@ -85,6 +91,7 @@ fi
 
 echo "Using chain_test: $CHAIN_TEST"
 echo "Parallelism: $PARALLELISM"
+echo "Timeout per suite: ${SUITE_TIMEOUT}s"
 
 # Use the directory where chain_test binary resides for output
 OUTPUT_DIR=$(dirname "$CHAIN_TEST")
@@ -108,7 +115,7 @@ OUTPUT_DIR_ABS=$(readlink -f "$OUTPUT_DIR")
 set +e
 
 cd "$CHAIN_TEST_TMPDIR"
-parallel -j "$PARALLELISM" --joblog chain_test_parallel.log --timeout 600 --termseq TERM,200,KILL,25 \
+parallel -j "$PARALLELISM" --joblog chain_test_parallel.log --timeout "$SUITE_TIMEOUT" --termseq TERM,200,KILL,25 \
     "HIVE_TEMPDIR='$CHAIN_TEST_TMPDIR'/{} '$CHAIN_TEST_ABS' --run_test={} --log_format=JUNIT --log_sink=chain_test_{#}.xml --log_level=error > chain_test_{#}.log 2>&1; ret=\$?; echo 'Suite {} exited with code '\$ret; exit \$ret" \
     < "$OUTPUT_DIR_ABS/chain_test_list.txt" &
 PARALLEL_PID=$!

@@ -1184,7 +1184,7 @@ uint16_t api_account_object::_compute_voting_power( const database_api::api_acco
   // vp_t2 = HIVE_100_PERCENT * current_mana / vests
   // vp_t1 = vp_t2 - HIVE_100_PERCENT * (t2 - t1) / voting_mana_regeneration_seconds
   //
-  // The refill time is the one in force now: for an account whose last update came before hardfork 32
+  // The refill time is the one in force now: for an account whose last update came before hardfork 31
   // and whose last vote is older still, the value is an approximation, as this legacy field always was.
   //
 

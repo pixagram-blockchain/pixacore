@@ -8,7 +8,7 @@
 #include <cstdint>
 
 /**
- * Pixagram HF32: the ceiling of the author reward curve (curve_id::capped_quadratic).
+ * Pixagram HF31: the ceiling of the author reward curve (curve_id::capped_quadratic).
  *
  * The curve is the first one Steem had, claim = r * ( r + 2s ): a vote is worth more the more
  * votes its post has. Here it is bounded on both sides. A vote is never worth more than the

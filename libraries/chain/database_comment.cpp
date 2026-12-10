@@ -394,8 +394,8 @@ void database::process_comment_cashout()
   PIXA_asset reward_balance_snapshot;
   temp_PIXA_balance reward_balance;
 
-  // Hardfork 32: the ceiling of the author curve follows the votes of recent posts (util/reward_ceiling.hpp)
-  const bool capped = has_hardfork( HIVE_HARDFORK_1_32_REWARD_CEILING );
+  // Hardfork 31: the ceiling of the author curve follows the votes of recent posts (util/reward_ceiling.hpp)
+  const bool capped = has_hardfork( HIVE_HARDFORK_1_31_REWARD_CEILING );
   int64_t vote_level = 0;
   std::vector< int64_t > cashed_out_votes; // the posts of this block, counted from the next one on
 

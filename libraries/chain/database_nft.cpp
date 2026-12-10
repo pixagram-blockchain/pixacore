@@ -9,7 +9,7 @@
 #include <hive/chain/util/type_registrar_definition.hpp>
 
 /**
-  * Native NFTs (HF32): the state indexes, the lookups and the policy of the feature.
+  * Native NFTs (HF31): the state indexes, the lookups and the policy of the feature.
   *
   * The rules of each action live in nft_evaluator.cpp. What those rules compare against - how many
   * copies, how high a royalty, which price assets, what mint fee - is answered by the four functions

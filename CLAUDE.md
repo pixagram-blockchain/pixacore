@@ -90,6 +90,15 @@ ninja chain_test
 - `operation_time_tests` - Time-based operations (vesting withdrawals, etc.)
 - `serialization_tests` - Serialization/deserialization
 
+**Test chains and Pixa's rules:**
+- A test build splits VESTS by 1000000 at hardfork 1, as upstream does (1800 VESTS a coin with the default
+  test genesis); mainnet, and a test chain that asks for Pixagram's genesis allocations, are not split.
+- Tests inherited from upstream expect Pixa's rule where it differs from Hive's (40% curation, the inflation
+  split, no account creation fee, no PXS interest, 128 KiB transactions), with upstream's figure in a comment.
+  Check a rule rather than pin an amount where the test can (see `curation_rewards_handler::verify_curation`).
+- The account history and condenser tests of `plugin_test` compare whole JSON answers with patterns in the
+  source. After a change that moves them, review what changed field by field before replacing a pattern.
+
 **Code coverage:**
 ```bash
 cmake -DBUILD_HIVE_TESTNET=ON -DENABLE_COVERAGE_TESTING=true -DCMAKE_BUILD_TYPE=Debug ../
@@ -398,6 +407,29 @@ def test_example():
 - `PYTEST_NUMBER_OF_PROCESSES=8` - Parallel test workers
 - `BLOCK_LOG_SOURCE_DIR_5M=/blockchain/block_log_5m` - Pre-generated 5M block_log
 - `DATA_CACHE_HIVE_PREFIX=/nfs/ci-cache/hive/replay_data_hive` - Replay cache location
+
+### GitHub Actions
+
+The repository lives on GitHub, where `.github/workflows/build-and-test.yml` runs on every pull
+request and on pushes to `main` (not when only `doc/**` or `*.md` files changed):
+
+| Job | What it does |
+|-----|--------------|
+| `node` | Mainnet build of `hived` and `cli_wallet` (the release configuration); the binaries are kept as an artifact for 14 days |
+| `unit-tests` | Testnet build of `chain_test` and `plugin_test`, then every suite of both |
+
+The same steps locally:
+
+```bash
+cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DBUILD_HIVE_TESTNET=ON
+ninja -C build chain_test plugin_test
+./scripts/run_chain_tests_parallel.sh build/tests/unit/chain_test 4   # needs GNU parallel
+./scripts/run_plugin_tests.sh build/tests/unit/plugin_test
+python3 scripts/ci-helpers/unit_test_summary.py build/tests/unit      # failed cases, as Markdown
+```
+
+The Python functional tests are not part of it. The GitLab stages below are upstream's pipeline,
+kept for reference and for a runner that can host it.
 
 ### CI Skip Optimization
 

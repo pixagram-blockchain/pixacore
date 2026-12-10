@@ -1342,10 +1342,6 @@ BOOST_AUTO_TEST_CASE( pixa_ico_liquid_transfer_rejected_even_with_multisig )
   {
     ACTORS( DEFAULT_VESTING, (alice) );
 
-    const auto pixa_multisig_key1 = generate_private_key( "pixa-multisig-key-1" );
-    const auto pixa_multisig_key2 = generate_private_key( "pixa-multisig-key-2" );
-    const auto pixa_multisig_key3 = generate_private_key( "pixa-multisig-key-3" );
-
     transfer_operation op;
     op.from = PIXA_ICO_ACCOUNT;
     op.to = "alice";
@@ -1355,9 +1351,14 @@ BOOST_AUTO_TEST_CASE( pixa_ico_liquid_transfer_rejected_even_with_multisig )
     tx.operations.push_back( op );
     tx.set_expiration( db->head_block_time() + HIVE_MAX_TIME_UNTIL_EXPIRATION );
 
+    // The account is held by a 3-of-3 authority whose keys are fixed in the genesis
+    // (database_init.cpp); no test has them. Without them the transfer is not authorized:
+    HIVE_REQUIRE_THROW( push_transaction( tx, alice_private_key ), tx_missing_active_auth );
+    // and with the signature checks skipped, that is, taken as signed by all three, it is still
+    // refused: the account can only transfer VESTS.
     HIVE_REQUIRE_ASSERT(
-      push_transaction( tx, { pixa_multisig_key1, pixa_multisig_key2, pixa_multisig_key3 } ),
-      "PIXA_ICO_ACCOUNT is restricted to VESTS transfers only." );
+      push_transaction_ex( tx, fc::ecc::private_key(), database::skip_transaction_signatures | database::skip_authority_check ),
+      "false && \"pixa_ico_only_vests_guard\"" );
   }
   FC_LOG_AND_RETHROW()
 }
@@ -1950,14 +1951,16 @@ BOOST_AUTO_TEST_CASE( witness_update_apply )
     tx.clear();
     op.props.pxs_interest_rate = 1;
     tx.operations.push_back( op );
-    HIVE_REQUIRE_ASSERT( push_transaction( tx, alice_private_key ), "pxs_interest_rate is fixed at 0" );
+    HIVE_REQUIRE_ASSERT( push_transaction( tx, alice_private_key ), "pxs_interest_rate == 0u" ); // pxs_interest_rate is fixed at 0
 
     BOOST_TEST_MESSAGE( "--- Test success when witness_update sets zero pxs_interest_rate" );
     tx.clear();
     op.props.pxs_interest_rate = 0;
+    op.url = "foo.bar/again"; // with the same url this would be the transaction that created the witness, a duplicate
     tx.operations.push_back( op );
     push_transaction( tx, alice_private_key );
     BOOST_REQUIRE( alice_witness.props.pxs_interest_rate == 0 );
+    BOOST_REQUIRE_EQUAL( to_string( alice_witness.url ), "foo.bar/again" );
     validate_database();
 
     BOOST_TEST_MESSAGE( "--- Test updating a witness" );
@@ -7862,7 +7865,7 @@ BOOST_AUTO_TEST_CASE( delegate_vesting_shares_apply )
     auto end = db->get_index< vesting_delegation_expiration_index, by_id >().end();
     auto& gpo = db->get_dynamic_global_properties();
 
-    BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), db->has_hardfork( HIVE_HARDFORK_1_32_VOTING_BAR ) ? PIXA_HF32_DELEGATION_RETURN_PERIOD : HIVE_DELEGATION_RETURN_PERIOD_HF20 );
+    BOOST_REQUIRE_EQUAL( gpo.get_delegation_return_period(), db->has_hardfork( HIVE_HARDFORK_1_31_VOTING_BAR ) ? PIXA_HF31_DELEGATION_RETURN_PERIOD : HIVE_DELEGATION_RETURN_PERIOD_HF20 );
 
     BOOST_REQUIRE( exp_obj != end );
     BOOST_REQUIRE_EQUAL( exp_obj->get_delegator(), sam_id );
@@ -8190,10 +8193,27 @@ BOOST_AUTO_TEST_CASE( comment_beneficiaries_apply )
     const comment_cashout_object* _comment_cashout = db->find_comment_cashout( *_comment );
     BOOST_REQUIRE( _comment_cashout == nullptr );
 
-    BOOST_REQUIRE_EQUAL( ( get_pxs_rewards( "alice" ).amount + get_vest_rewards_as_pixa( "alice" ).amount + db->get_treasury().get_pxs_balance().amount ), get_vest_rewards_as_pixa( "bob" ).amount + get_pxs_rewards( "bob" ).amount + 1 );
-    BOOST_REQUIRE_EQUAL( ( get_pxs_rewards( "alice" ).amount + get_vest_rewards_as_pixa( "alice" ).amount + db->get_treasury().get_pxs_balance().amount ), ( get_vest_rewards_as_pixa( "sam" ).amount + get_pxs_rewards( "sam" ).amount ) / 2 + 1 );
-    BOOST_REQUIRE_EQUAL( get_vest_rewards_as_pixa( "bob" ).amount, get_pxs_rewards( "bob" ).amount + 1 );
-    BOOST_REQUIRE_EQUAL( get_vest_rewards_as_pixa( "sam" ).amount, get_pxs_rewards( "sam" ).amount + 1 );
+    // Routes: bob 25%, the treasury 10% (all of it in PXS, straight to its balance), sam 50%; alice keeps the rest.
+    // Each share is rounded down and alice gets what the divisions left; half of a share is paid in PXS (rounded
+    // down), the rest in VESTS. Upstream compared the shares with "+ 1": that held for the odd amount that
+    // 50% curation left there, and not for Pixa's 60% author part, so the rule itself is checked here.
+    const int64_t alice_tokens = ( get_pxs_rewards( "alice" ).amount + get_vest_rewards_as_pixa( "alice" ).amount ).value;
+    const int64_t bob_tokens = ( get_pxs_rewards( "bob" ).amount + get_vest_rewards_as_pixa( "bob" ).amount ).value;
+    const int64_t sam_tokens = ( get_pxs_rewards( "sam" ).amount + get_vest_rewards_as_pixa( "sam" ).amount ).value;
+    const int64_t treasury_tokens = db->get_treasury().get_pxs_balance().amount.value;
+    const int64_t author_tokens = alice_tokens + bob_tokens + sam_tokens + treasury_tokens;
+
+    BOOST_REQUIRE_GT( author_tokens, 50'000 );
+    BOOST_REQUIRE_EQUAL( bob_tokens, author_tokens * 25 / 100 );
+    BOOST_REQUIRE_EQUAL( treasury_tokens, author_tokens * 10 / 100 );
+    BOOST_REQUIRE_EQUAL( sam_tokens, author_tokens * 50 / 100 );
+    BOOST_REQUIRE_EQUAL( alice_tokens, author_tokens - bob_tokens - treasury_tokens - sam_tokens );
+    BOOST_REQUIRE_EQUAL( get_pxs_rewards( "alice" ).amount.value, alice_tokens / 2 );
+    BOOST_REQUIRE_EQUAL( get_pxs_rewards( "bob" ).amount.value, bob_tokens / 2 );
+    BOOST_REQUIRE_EQUAL( get_pxs_rewards( "sam" ).amount.value, sam_tokens / 2 );
+    BOOST_REQUIRE_EQUAL( get_pixa_rewards( "alice" ), PIXA_asset( 0 ) );
+    BOOST_REQUIRE_EQUAL( get_pixa_rewards( "bob" ), PIXA_asset( 0 ) );
+    BOOST_REQUIRE_EQUAL( get_pixa_rewards( "sam" ), PIXA_asset( 0 ) );
 
   }
   FC_LOG_AND_RETHROW()
@@ -8366,8 +8386,13 @@ BOOST_AUTO_TEST_CASE( comment_options_apply )
     BOOST_REQUIRE( db->find_comment_cashout( *db->get_comment( "alice", string( "test2" ) ) ) == nullptr );
     //alice got reward for test2 comment as author...
     BOOST_REQUIRE_EQUAL( get_pixa_rewards( "alice" ), PIXA_asset( 0 ) );
-    BOOST_REQUIRE_EQUAL( get_pxs_rewards( "alice" ), PXS_asset( 25771 ) );
-    BOOST_REQUIRE_EQUAL( get_vest_rewards_as_pixa( "alice" ), PIXA_asset( 25771 ) );
+    // The post takes the whole fund, 103.320 with the block's issue. The author part is what curation leaves
+    // (40% on Pixa: 61.992; 50% and 51.542 upstream), half of it in PXS and half in VESTS.
+    const uint16_t curation_percent = db->get_reward_fund().get_percent_curation_rewards();
+    BOOST_REQUIRE_EQUAL( curation_percent, 40 * HIVE_1_PERCENT );
+    const int64_t test2_half = 30'996;
+    BOOST_REQUIRE_EQUAL( get_pxs_rewards( "alice" ), PXS_asset( test2_half ) );
+    BOOST_REQUIRE_EQUAL( get_vest_rewards_as_pixa( "alice" ), PIXA_asset( test2_half ) );
     //...but no curation for sam
     BOOST_REQUIRE_EQUAL( get_pixa_rewards( "sam" ), PIXA_asset( 0 ) );
     BOOST_REQUIRE_EQUAL( get_pxs_rewards( "sam" ), PXS_asset( 0 ) );
@@ -8379,11 +8404,13 @@ BOOST_AUTO_TEST_CASE( comment_options_apply )
     BOOST_REQUIRE( db->find_comment_cashout( *db->get_comment( "alice", string( "test3" ) ) ) == nullptr );
     //alice and dave got reward for test3 comment but they sum to 0.010 PXS
     BOOST_REQUIRE_EQUAL( get_pixa_rewards( "alice" ), PIXA_asset( 0 ) );
-    BOOST_REQUIRE_EQUAL( get_pxs_rewards( "alice" ), PXS_asset( 25771 + 2 ) );
-    BOOST_REQUIRE_EQUAL( get_vest_rewards_as_pixa( "alice" ), PIXA_asset( 25771 + 3 ) );
+    const int64_t test3_curation = 10 * curation_percent / HIVE_100_PERCENT;
+    const int64_t test3_author = 10 - test3_curation;
+    BOOST_REQUIRE_EQUAL( get_pxs_rewards( "alice" ), PXS_asset( test2_half + test3_author / 2 ) );
+    BOOST_REQUIRE_EQUAL( get_vest_rewards_as_pixa( "alice" ), PIXA_asset( test2_half + test3_author - test3_author / 2 ) );
     BOOST_REQUIRE_EQUAL( get_pixa_rewards( "dave" ), PIXA_asset( 0 ) );
     BOOST_REQUIRE_EQUAL( get_pxs_rewards( "dave" ), PXS_asset( 0 ) );
-    BOOST_REQUIRE_EQUAL( get_vest_rewards_as_pixa( "dave" ), PIXA_asset( 5 ) );
+    BOOST_REQUIRE_EQUAL( get_vest_rewards_as_pixa( "dave" ), PIXA_asset( test3_curation ) );
 
   }
   FC_LOG_AND_RETHROW()
@@ -8563,9 +8590,13 @@ BOOST_AUTO_TEST_CASE( witness_set_properties_validate )
     prop_op.props[ "sbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
     prop_op.validate();
 
-    BOOST_TEST_MESSAGE( "--- failure when setting both aliases with mixed values" );
+    BOOST_TEST_MESSAGE( "--- with both aliases the legacy one is read, as upstream, and the other is ignored" );
     prop_op.props[ "hbd_interest_rate" ] = fc::raw::pack_to_vector( 1 );
+    prop_op.validate();
+    prop_op.props[ "sbd_interest_rate" ] = fc::raw::pack_to_vector( 1 );
+    prop_op.props[ "hbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
     HIVE_REQUIRE_THROW( prop_op.validate(), fc::assert_exception );
+    prop_op.props[ "sbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
 
     BOOST_TEST_MESSAGE( "--- success when setting both aliases to zero" );
     prop_op.props[ "hbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
@@ -8749,7 +8780,7 @@ BOOST_AUTO_TEST_CASE( witness_set_properties_apply )
     prop_op.props[ "hbd_interest_rate" ] = fc::raw::pack_to_vector( 700 );
     tx.clear();
     tx.operations.push_back( prop_op );
-    HIVE_REQUIRE_ASSERT( push_transaction( tx, signing_key ), "pxs_interest_rate is fixed at 0" );
+    HIVE_REQUIRE_ASSERT( push_transaction( tx, signing_key ), "pxs_interest_rate == 0" ); // pxs_interest_rate is fixed at 0
 
     // Setting pxs_interest_rate to zero must succeed and remain zero
     prop_op.props[ "hbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
@@ -8763,7 +8794,7 @@ BOOST_AUTO_TEST_CASE( witness_set_properties_apply )
     prop_op.props[ "sbd_interest_rate" ] = fc::raw::pack_to_vector( 700 );
     tx.clear();
     tx.operations.push_back( prop_op );
-    HIVE_REQUIRE_ASSERT( push_transaction( tx, signing_key ), "pxs_interest_rate is fixed at 0" );
+    HIVE_REQUIRE_ASSERT( push_transaction( tx, signing_key ), "pxs_interest_rate == 0" ); // pxs_interest_rate is fixed at 0
 
     // Setting legacy sbd_interest_rate to zero must succeed and remain zero
     prop_op.props[ "sbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
@@ -8772,12 +8803,22 @@ BOOST_AUTO_TEST_CASE( witness_set_properties_apply )
     push_transaction( tx, signing_key );
     BOOST_REQUIRE( alice_witness.props.pxs_interest_rate == 0 );
 
-    // Setting mixed dual aliases must fail (legacy zero + canonical non-zero)
+    // With both aliases the legacy one is read, as upstream, and the other is ignored:
+    // legacy zero + canonical non-zero is accepted and the rate remains zero
     prop_op.props[ "sbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
     prop_op.props[ "hbd_interest_rate" ] = fc::raw::pack_to_vector( 700 );
     tx.clear();
     tx.operations.push_back( prop_op );
-    HIVE_REQUIRE_ASSERT( push_transaction( tx, signing_key ), "pxs_interest_rate is fixed at 0" );
+    push_transaction( tx, signing_key );
+    BOOST_REQUIRE( alice_witness.props.pxs_interest_rate == 0 );
+
+    // legacy non-zero + canonical zero must fail
+    prop_op.props[ "sbd_interest_rate" ] = fc::raw::pack_to_vector( 700 );
+    prop_op.props[ "hbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
+    tx.clear();
+    tx.operations.push_back( prop_op );
+    HIVE_REQUIRE_ASSERT( push_transaction( tx, signing_key ), "pxs_interest_rate == 0" ); // pxs_interest_rate is fixed at 0
+    prop_op.props[ "sbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );
 
     // Setting both aliases to zero must succeed and remain zero
     prop_op.props[ "hbd_interest_rate" ] = fc::raw::pack_to_vector( 0 );

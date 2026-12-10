@@ -769,9 +769,10 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
 
     issue_funds( "alice", PIXA_asset( 10'000 ) ); //<- note! extra 0.1 is in form of vests
     issue_funds( "alice", PXS_asset( 10'100 ) ); //<- note! treasury will get extras from interest and proposal-fund/inflation
+    // (0.711 TBD a block here: Pixa sends 15% of the inflation to the treasury where upstream sends 10%, 0.474)
     generate_block();
     REQUIRE_BALANCE( 10'000, 0, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 10'100, 0, 0, 1422, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 10'100, 0, 0, 2133, get_pxs_balance, PXS_asset );
 
     signed_transaction tx;
     tx.set_expiration( db->head_block_time() + HIVE_MAX_TIME_UNTIL_EXPIRATION );
@@ -792,7 +793,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 0, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 0, 0, 1422, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 0, 0, 2133, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) != nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 1 );
     generate_block();
@@ -800,7 +801,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     //escrow transfer requested but neither receiver nor agent approved yet
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 0, 0, 10'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 0, 0, 11996, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 0, 0, 12944, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     UNDO_CLEAR;
@@ -817,7 +818,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 0, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 0, 0, 1896, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 0, 0, 2844, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) != nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 1 );
     generate_block();
@@ -825,7 +826,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     //escrow transfer approved by agent but not by receiver
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 0, 0, 10'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 0, 0, 12470, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 0, 0, 13655, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     UNDO_CLEAR;
@@ -842,7 +843,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 0, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 0, 100, 2370, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 0, 100, 3555, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) != nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 1 );
     generate_block();
@@ -850,7 +851,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     //escrow transfer approved by all parties (agent got fee) but the transfer itself wasn't released yet
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 0, 0, 10'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 0, 100, 12844, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 0, 100, 14266, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     UNDO_CLEAR;
@@ -870,7 +871,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 2'000, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 3'000, 100, 2844, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 3'000, 100, 4266, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) != nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 1 );
     generate_block();
@@ -878,7 +879,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     //escrow transfer released partially by sender prior to escrow expiration
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 2'000, 0, 8'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 3'000, 100, 10318, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 3'000, 100, 11977, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     UNDO_CLEAR;
@@ -898,7 +899,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 2'000, 2'000, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 3'000, 3'000, 100, 3318, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 3'000, 3'000, 100, 4977, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) != nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 1 );
     generate_block();
@@ -906,7 +907,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     //escrow transfer released partially by receiver prior to escrow expiration
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 2'000, 0, 8'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 3'000, 100, 10792, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 3'000, 100, 12688, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     UNDO_CLEAR;
@@ -925,7 +926,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 2'000, 2'000, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 3'000, 3'000, 100, 3792, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 3'000, 3'000, 100, 5688, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) != nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 1 );
     generate_block();
@@ -933,7 +934,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     //escrow transfer disputed by sender
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 2'000, 0, 8'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 3'000, 100, 11266, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 3'000, 100, 13399, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     UNDO_CLEAR;
@@ -965,7 +966,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 4'000, 4'000, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 4'000, 6'000, 100, 4266, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 4'000, 6'000, 100, 6399, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) != nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 1 );
     generate_block();
@@ -973,7 +974,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     //escrow transfer released partially by agent to sender and partially to receiver
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 4'000, 0, 6'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 6'000, 100, 8740, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 6'000, 100, 11110, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     UNDO_CLEAR;
@@ -993,7 +994,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 4'000, 6'000, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 4'000, 6'000, 100, 4740, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 4'000, 6'000, 100, 7110, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     generate_block();
@@ -1001,7 +1002,7 @@ BOOST_AUTO_TEST_CASE( escrow_cleanup_test )
     //escrow transfer released by agent to receiver and finished (transfer fully executed)
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 6'000, 0, 4'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 6'000, 100, 9214, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 6'000, 100, 11821, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_escrow( "alice", 30 ) == nullptr );
     BOOST_REQUIRE_EQUAL( db->get_account( "alice" ).pending_escrow_transfers, 0 );
     UNDO_CLEAR;
@@ -1030,7 +1031,7 @@ BOOST_AUTO_TEST_CASE( limit_order_cleanup_test )
     issue_funds( "bob", PXS_asset( 5'000 ) ); //<- note! treasury will get extras from interest and proposal-fund/inflation
     generate_block();
     REQUIRE_BALANCE( 10'000, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 5'000, 1422, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 5'000, 2133, get_pxs_balance, PXS_asset );
 
     signed_transaction tx;
     tx.set_expiration( db->head_block_time() + HIVE_MAX_TIME_UNTIL_EXPIRATION );
@@ -1046,14 +1047,14 @@ BOOST_AUTO_TEST_CASE( limit_order_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 5'000, 1422, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 5'000, 2133, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_limit_order( "alice", 0 ) != nullptr );
     generate_block();
 
     //limit order set but not matched yet
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 0, 10'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 5'000, 1896, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 5'000, 2844, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_limit_order( "alice", 0 ) == nullptr );
     UNDO_CLEAR;
 
@@ -1070,14 +1071,14 @@ BOOST_AUTO_TEST_CASE( limit_order_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 4'000, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 2'000, 3'000, 1896, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 2'000, 3'000, 2844, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_limit_order( "alice", 0 ) != nullptr );
     generate_block();
 
     //limit order partially matched
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 4'000, 6'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 3'000, 4370, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 3'000, 5555, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_limit_order( "alice", 0 ) == nullptr );
     UNDO_CLEAR;
 
@@ -1094,14 +1095,14 @@ BOOST_AUTO_TEST_CASE( limit_order_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 4'000, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 2'000, 3'000, 2370, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 2'000, 3'000, 3555, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_limit_order( "alice", 0 ) != nullptr );
     generate_block();
 
     //limit order partially matched after counter-order in fill_or_kill mode that failed (no change)
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 4'000, 6'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 3'000, 4844, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 3'000, 6266, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_limit_order( "alice", 0 ) == nullptr );
     UNDO_CLEAR;
 
@@ -1118,14 +1119,14 @@ BOOST_AUTO_TEST_CASE( limit_order_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 10'000, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 5'000, 0, 2844, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 5'000, 0, 4266, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_limit_order( "alice", 0 ) == nullptr );
     generate_block();
 
     //limit order fully matched
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 10'000, 100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 0, 8318, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 0, 9977, get_pxs_balance, PXS_asset );
     BOOST_REQUIRE( db->find_limit_order( "alice", 0 ) == nullptr );
     UNDO_CLEAR;
   }
@@ -1152,7 +1153,7 @@ BOOST_AUTO_TEST_CASE( convert_request_cleanup_test )
     issue_funds( "alice", PXS_asset( 5'000 ) ); //<- note! treasury will get extras from interest and proposal-fund/inflation
     generate_block();
     REQUIRE_BALANCE( 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 5'000, 1422, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 5'000, 2133, get_pxs_balance, PXS_asset );
 
     signed_transaction tx;
     tx.set_expiration( db->head_block_time() + HIVE_MAX_TIME_UNTIL_EXPIRATION );
@@ -1166,25 +1167,25 @@ BOOST_AUTO_TEST_CASE( convert_request_cleanup_test )
     tx.clear();
 
     REQUIRE_BALANCE( 0, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 1422, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 2133, get_pxs_balance, PXS_asset );
     generate_block();
 
     //conversion request created but not executed yet
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 6896, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 7844, get_pxs_balance, PXS_asset );
     UNDO_CLEAR;
 
     generate_blocks( db->head_block_time() + HIVE_CONVERSION_DELAY );
 
     REQUIRE_BALANCE( 5'000, 0, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 2844, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 4266, get_pxs_balance, PXS_asset );
     generate_block();
 
     //conversion request executed
     CLEAR( "alice" );
     REQUIRE_BALANCE( 0, 5'100, get_pixa_balance, PIXA_asset );
-    REQUIRE_BALANCE( 0, 3318, get_pxs_balance, PXS_asset );
+    REQUIRE_BALANCE( 0, 4977, get_pxs_balance, PXS_asset );
     UNDO_CLEAR;
 
     tx.set_expiration( db->head_block_time() + HIVE_MAX_TIME_UNTIL_EXPIRATION );

@@ -268,7 +268,7 @@ private:
 
   /**
     * Time an empty voting bar (and the downvote bar) takes to refill. HIVE_VOTING_MANA_REGENERATION_SECONDS
-    * (5 days) until hardfork 32, PIXA_HF32_VOTING_MANA_REGENERATION_SECONDS after.
+    * (5 days) until hardfork 31, PIXA_HF31_VOTING_MANA_REGENERATION_SECONDS after.
     */
   uint32_t voting_mana_regeneration_seconds = HIVE_VOTING_MANA_REGENERATION_SECONDS;
 

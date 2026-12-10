@@ -1,27 +1,48 @@
 #ifndef HIVE_HARDFORK_1_31
 #define HIVE_HARDFORK_1_31 31
 
-// Upstream Hive's hardfork 29, carried as Pixagram hardfork 31.
+// Pixagram hardfork 31: upstream Hive's hardfork 29, native NFTs, the new voting bar and the
+// author reward curve, activated together.
 //
-// Pixagram already used the numbers 29 and 30 for its own hardforks (both active on mainnet,
-// at blocks 402205 and 949330). Upstream Hive 1.28.8 ships a different hardfork 29 whose
-// features are listed below. Gating them on HIVE_HARDFORK_1_29 here would switch them on
-// retroactively from block 402205 and break replay, so they are renumbered to 31. Upstream
-// code that referred to HIVE_HARDFORK_1_29_<feature> refers to HIVE_HARDFORK_1_31_<feature>.
+// Upstream Hive's hardfork 29. Pixagram already used the numbers 29 and 30 for its own hardforks
+// (both active on mainnet, at blocks 402205 and 949330). Upstream Hive 1.28.8 ships a different
+// hardfork 29 whose features are listed first below. Gating them on HIVE_HARDFORK_1_29 here would
+// switch them on retroactively from block 402205 and break replay, so they are renumbered to 31.
+// Upstream code that referred to HIVE_HARDFORK_1_29_<feature> refers to HIVE_HARDFORK_1_31_<feature>.
 //
-// Since release 1.32 every build, mainnet included, has room for this hardfork
-// (HIVE_NUM_HARDFORKS is 32). It stays unscheduled through the far-future default below: replace
-// HIVE_HARDFORK_1_31_TIME for mainnet with the agreed rollout time, no later than
-// HIVE_HARDFORK_1_32_TIME, because hardfork 32 (native NFTs) can only be applied after this one.
+// Native NFTs. A root post can be minted as an NFT by its author with nft_operation, which takes the
+// operation number 37 that reset_account_operation used to hold as a placeholder. The same operation
+// lists an edition for sale at a fixed price, cancels the listing, buys it and transfers it; edition 0
+// is the reserve, the copies that never left the author, offered at one price. A sale pays the royalty
+// fixed at mint to the creator and the rest to the seller, and is reported with the virtual operations
+// nft_sold_operation and nft_royalty_operation.
 //
-// Far-future default so HF31 never auto-activates on a chain that does not explicitly
-// schedule it. 4102444800 = 2100-01-01T00:00:00Z
+// The voting bar: a full vote costs 3% of the bar instead of 2%, the bar refills in 6 days 16 hours
+// (15% a day) instead of 5 days, and a removed delegation returns after 7 days instead of 5. The
+// refill time becomes the global property voting_mana_regeneration_seconds; the hardfork brings every
+// bar up to date at the old rate first, then writes the three values (database_hardfork.cpp).
+//
+// The author reward curve: authors are paid by Steem's first curve between a floor and a ceiling
+// (curve_id::capped_quadratic). A vote is worth more the more votes its post has, up to the ceiling.
+// The ceiling follows the votes of the last 15 days. The hardfork sets the curve, reads the first
+// ceiling from the posts waiting for their payout and converts recent_claims (config.hpp,
+// chain/util/reward_ceiling.hpp, database_hardfork.cpp).
+//
+// Until release 1.31.0 these features were split over two unscheduled hardforks, 31 and 32. They were
+// folded into this one before either was scheduled, so no chain that follows the mainnet schedule
+// ever applied the old split. A testnet that applied the old hardfork 31 or 32 has to be started anew.
+//
+// Mainnet: Monday, 21 December 2026 12:00:00 UTC. The hardfork is applied at the first block at or
+// after that time for which the scheduled witnesses run this version and vote for it.
+//
+// Far-future default for chains that set their own schedule and leave this hardfork out.
+// 4102444800 = 2100-01-01T00:00:00Z
 #define HIVE_HARDFORK_1_31_DEFAULT_TIME 4102444800L
 
 #ifdef USE_ALTERNATE_CHAIN_ID
 #define HIVE_HARDFORK_1_31_TIME (hive::protocol::testnet_blockchain_configuration::configuration_data.get_hf_time(HIVE_HARDFORK_1_31, HIVE_HARDFORK_1_31_DEFAULT_TIME))
 #else
-#define HIVE_HARDFORK_1_31_TIME HIVE_HARDFORK_1_31_DEFAULT_TIME
+#define HIVE_HARDFORK_1_31_TIME 1797854400 // Monday, 21 December 2026 12:00:00 UTC
 #endif
 
 #define HIVE_HARDFORK_1_31_VERSION hive::protocol::hardfork_version( 1, 31 )
@@ -36,4 +57,10 @@
 #define HIVE_HARDFORK_1_31_RC_IS_CONSENSUS (HIVE_HARDFORK_1_31)
 // validate all proposal ids while processing proposal removal
 #define HIVE_HARDFORK_1_31_VALIDATE_ALL_PROPOSAL_IDS (HIVE_HARDFORK_1_31)
+// nft_operation is accepted; minted posts can no longer be edited or deleted
+#define HIVE_HARDFORK_1_31_NFT (HIVE_HARDFORK_1_31)
+// full vote 3% of the bar, refill 15% a day, delegations return after 7 days (values set at the fork)
+#define HIVE_HARDFORK_1_31_VOTING_BAR (HIVE_HARDFORK_1_31)
+// authors are paid by the capped_quadratic curve, whose ceiling follows recent votes (set up at the fork)
+#define HIVE_HARDFORK_1_31_REWARD_CEILING (HIVE_HARDFORK_1_31)
 #endif

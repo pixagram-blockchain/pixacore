@@ -1,8 +1,11 @@
-# HF32: native NFTs and the voting bar
+# HF31: native NFTs and the voting bar
 
-Hardfork 32 has no activation time yet: `HIVE_HARDFORK_1_32_TIME` keeps the far-future default,
-like HF31, which has to be scheduled no later than HF32 (`database::init_hardforks` refuses a
-schedule that puts HF32 first). Both are compiled into every build (`HIVE_NUM_HARDFORKS` is 32).
+Hardfork 31 carries upstream Hive's hardfork 29 features, native NFTs, the voting bar and the
+author reward curve. Its mainnet time is Monday, 21 December 2026 12:00:00 UTC
+(`HIVE_HARDFORK_1_31_TIME`, `libraries/protocol/hardfork.d/1_31.hf`); it is applied at the first
+block at or after that time for which the scheduled witnesses run release 1.31.0 and vote for it.
+Until release 1.31.0 the last three were a separate, unscheduled hardfork 32; they were folded
+into hardfork 31 before either was scheduled (`HIVE_NUM_HARDFORKS` is 31).
 
 ## Native NFTs
 
@@ -12,7 +15,7 @@ that never left the author, offered at one price. See [devs/operations/37_nft.md
 
 ## The voting bar
 
-| | Until HF32 | From HF32 |
+| | Until HF31 | From HF31 |
 |---|---|---|
 | Full vote | 2% of the bar (`vote_power_reserve_rate` 10) | 3% of the bar (rate 5) |
 | Refill (voting and downvote bars) | 5 days, 20% a day | 576,000 s = 6 days 16 hours, 15% a day |
@@ -28,7 +31,7 @@ At the fork block every account's bars are first brought up to date at the old r
 three values are written: mana that accrued before the fork is credited at the rate it accrued
 at. Delegations removed before the fork keep their return date. The resource credit price of
 removing a delegation follows the return period in force (`count_resources` gets it from the
-global properties), so it is unchanged before HF32 and covers 7 days after.
+global properties), so it is unchanged before HF31 and covers 7 days after.
 
 `condenser_api` computes the legacy `voting_power` field of accounts with the refill time in
 force. Front ends that hard-code 2% or 5 days have to read `vote_power_reserve_rate` and
@@ -37,7 +40,7 @@ force. Front ends that hard-code 2% or 5 days have to read `vote_power_reserve_r
 ## The author reward curve
 
 Authors are paid by `capped_quadratic`: a vote is worth more the more votes its post has, up to a
-ceiling that follows recent votes. See [hf32-reward-curve.md](hf32-reward-curve.md).
+ceiling that follows recent votes. See [hf31-reward-curve.md](hf31-reward-curve.md).
 
 ## Upgrading a node
 
@@ -47,7 +50,7 @@ blocks before the fork replay as before.
 
 ## Tests
 
-`tests/unit/tests/hf32_tests.cpp`: `voting_bar` (values before and after, the settling of a bar at
+`tests/unit/tests/hf31_pixa_tests.cpp`: `voting_bar` (values before and after, the settling of a bar at
 the fork, delegations returned before and after, the cost of a full and a 1% vote, the refill of a
 day, a rejected vote, a downvote taking the pool then the bar) and the NFT cases, `reserve_offer`
 included. `operation_tests.cpp` reads the refill time and the return period from the global

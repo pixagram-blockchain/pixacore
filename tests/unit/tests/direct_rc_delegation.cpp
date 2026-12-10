@@ -1058,9 +1058,11 @@ BOOST_AUTO_TEST_CASE( direct_rc_delegation_vesting_withdrawal_routes )
 
     // There wasn't enough to sustain the delegation to bob, so it got modified
     // We remove *1.5 instead of *2 because alice auto vested half, so she only needed to remove 0.5 of the withdraw_rate to reach creation_rc this round
-    BOOST_REQUIRE_EQUAL( bob.rc_manabar.current_mana, delegated_rc + creation_rc - withdraw_rate.amount.value * 1.5 + withdraw_rate.amount.value / 4 );
-    BOOST_REQUIRE_EQUAL( bob.get_received_rc(), uint64_t( delegated_rc - withdraw_rate.amount.value * 1.5 ) );
-    BOOST_REQUIRE_EQUAL( bob.last_max_rc, delegated_rc + creation_rc - withdraw_rate.amount.value * 1.5  + withdraw_rate.amount.value / 4 );
+    // (in whole numbers, as the chain works: the half she vested back is rounded down, so with an odd rate she removes one more)
+    const int64_t removed_in_two_rounds = withdraw_rate.amount.value * 2 - withdraw_rate.amount.value / 2;
+    BOOST_REQUIRE_EQUAL( bob.rc_manabar.current_mana, delegated_rc + creation_rc - removed_in_two_rounds + withdraw_rate.amount.value / 4 );
+    BOOST_REQUIRE_EQUAL( bob.get_received_rc(), uint64_t( delegated_rc - removed_in_two_rounds ) );
+    BOOST_REQUIRE_EQUAL( bob.last_max_rc, delegated_rc + creation_rc - removed_in_two_rounds + withdraw_rate.amount.value / 4 );
 
     BOOST_REQUIRE_EQUAL( dave.rc_manabar.current_mana, creation_rc + delegated_rc );
     BOOST_REQUIRE_EQUAL( dave.last_max_rc, creation_rc + delegated_rc );
@@ -1070,7 +1072,7 @@ BOOST_AUTO_TEST_CASE( direct_rc_delegation_vesting_withdrawal_routes )
       const rc_direct_delegation_object* delegation_bob = db->find< rc_direct_delegation_object, by_from_to >( boost::make_tuple( alice_id, bob_id ) );
       BOOST_REQUIRE_EQUAL( delegation_bob->from, alice_id );
       BOOST_REQUIRE_EQUAL( delegation_bob->to, bob_id );
-      BOOST_REQUIRE_EQUAL( delegation_bob->delegated_rc, uint64_t( delegated_rc - withdraw_rate.amount.value * 1.5 ) );
+      BOOST_REQUIRE_EQUAL( delegation_bob->delegated_rc, uint64_t( delegated_rc - removed_in_two_rounds ) );
       const rc_direct_delegation_object* delegation_dave = db->find< rc_direct_delegation_object, by_from_to >( boost::make_tuple( alice_id, dave_id ) );
       BOOST_REQUIRE_EQUAL( delegation_dave->from, alice_id );
       BOOST_REQUIRE_EQUAL( delegation_dave->to, dave_id );

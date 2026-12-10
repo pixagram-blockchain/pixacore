@@ -14,7 +14,7 @@
 #include <hive/protocol/hive_specialised_exceptions.hpp>
 
 /**
-  * Native NFTs (HF32): the rules of nft_operation.
+  * Native NFTs (HF31): the rules of nft_operation.
   *
   * One evaluator serves the operation; each action of nft_action has its rule in nft_action_visitor.
   * The limits the rules compare against come from the database (database_nft.cpp), so a later
@@ -354,8 +354,8 @@ private:
 
 void nft_evaluator::do_apply( const nft_operation& o )
 { try {
-  HIVE_CHAIN_HARDFORK_ASSERT( _db.has_hardfork( HIVE_HARDFORK_1_32_NFT ) && "nft_operation",
-    "NFT operations are not enabled until hardfork ${hf}.", ( "hf", HIVE_HARDFORK_1_32_NFT ) );
+  HIVE_CHAIN_HARDFORK_ASSERT( _db.has_hardfork( HIVE_HARDFORK_1_31_NFT ) && "nft_operation",
+    "NFT operations are not enabled until hardfork ${hf}.", ( "hf", HIVE_HARDFORK_1_31_NFT ) );
   assert_not_pixa_ico( o.account, "(NFT operations not allowed)" );
 
   const account_object& actor = _db.get_account( o.account );
