@@ -14,7 +14,8 @@ This repository holds its node software, `hived`, and the `cli_wallet`.
 | A public API node | [pixagram-blockchain/pixagram-node](https://github.com/pixagram-blockchain/pixagram-node) |
 | A witness price feed | [pixagram-blockchain/bigmac-feed](https://github.com/pixagram-blockchain/bigmac-feed) |
 
-Docker images are published as `pixadock/pixagram:<version>`, for example `pixadock/pixagram:1.30.1`.
+Docker images are published as `pixarex/pixagram:<version>`, for example `pixarex/pixagram:1.31.1`
+(up to 1.30.1 they were published as `pixadock/pixagram`).
 The `mainnet` tag follows the current mainnet release.
 
 To join the network with your own config, add a seed node to `config.ini`:
@@ -39,7 +40,7 @@ The image includes `/home/hived/bin/cli_wallet`, which defaults to the Pixagram 
 
 ```bash
 docker run --rm -it -v "$PWD/wallet:/wallet" -w /wallet \
-  --entrypoint /home/hived/bin/cli_wallet pixadock/pixagram:1.30.1 -o
+  --entrypoint /home/hived/bin/cli_wallet pixarex/pixagram:1.31.1 -o
 ```
 
 `-o` runs it offline, for signing. To broadcast, point it at a node with
