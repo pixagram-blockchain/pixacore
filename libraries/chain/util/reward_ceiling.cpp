@@ -107,7 +107,9 @@ uint128_t get_reward_ceiling( int64_t level )
 
 void add_recent_votes( vote_histogram& votes, int64_t rshares, int64_t level )
 {
-  FC_ASSERT( rshares > 0, "Only a post with positive rshares is counted" );
+  // Written the other way round than in get_reward_position: the build gives every assertion of the
+  // chain library an id made from the text of its condition, and refuses two that read the same.
+  FC_ASSERT( 0 < rshares, "Only a post with positive rshares is counted" );
   uint128_t counted = uint64_t( rshares );
   if( level > 0 )
     counted = std::min( counted, uint128_t( uint64_t( level ) ) * PIXA_REWARD_ANCHOR_POST_LIMIT );

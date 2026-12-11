@@ -1,6 +1,7 @@
 # Builds the node and runs the C++ unit tests on GitHub's own runners.
 #
-#   node        mainnet build of hived and cli_wallet (the release configuration), kept as an artifact
+#   node        mainnet build of every program (the release configuration, and what the Docker image
+#               builds); hived and cli_wallet are kept as an artifact
 #   unit-tests  testnet build of chain_test and plugin_test, then every suite of both
 #
 # The Python functional tests (tests/python) are not run here: they need the test tools, a block log
@@ -60,10 +61,12 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build hived and cli_wallet
+      # Every target, not only hived and cli_wallet: the Docker image is built that way (scripts/build.sh
+      # without a list), and the check that no two assertions read the same is a target of its own.
+      - name: Build every program
         run: |
           ccache --zero-stats
-          ninja -C build -j "$(nproc)" hived cli_wallet
+          ninja -C build -j "$(nproc)"
           ccache --show-stats
 
       - name: Save the compiler cache
