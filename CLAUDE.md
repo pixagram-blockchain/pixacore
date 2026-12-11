@@ -418,9 +418,9 @@ request and on pushes to `main` (not when only `doc/**` or `*.md` files changed)
 | `node` | Mainnet build of every program (the release configuration, and what the Docker image builds); `hived` and `cli_wallet` are kept as an artifact for 14 days |
 | `unit-tests` | Testnet build of `chain_test` and `plugin_test`, then every suite of both |
 
-`.github/workflows/docker-image.yml` builds the Docker image (`pixarex/pixagram`) and checks it: on a
+`.github/workflows/docker-image.yml` builds the Docker image (`pixarex/pixacore`) and checks it: on a
 pull request that touches the Dockerfile or what it uses, on a published release (then it pushes
-`pixarex/pixagram:<version>` and, unless it is a pre-release, moves the tag `mainnet` to it), and by
+`pixarex/pixacore:<version>` and, unless it is a pre-release, moves the tag `mainnet` to it), and by
 hand. Pushing needs the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. The base images of the build
 stay under `pixadock/` (Dockerfile).
 
