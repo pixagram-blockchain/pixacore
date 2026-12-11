@@ -26,8 +26,8 @@ p2p-seed-node = api.pixagram.com:2001
 ## Build
 
 ```bash
-git clone --recursive https://github.com/pixagram-blockchain/pixagram.git
-cd pixagram
+git clone --recursive https://github.com/pixagram-blockchain/pixacore.git
+cd pixacore
 docker build --target=instance -t pixagram:local .
 ```
 
