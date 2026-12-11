@@ -231,7 +231,8 @@ static_assert( HIVE_HARDFORK_1_31_NFT == HIVE_HARDFORK_1_31 && HIVE_HARDFORK_1_3
 
 BOOST_AUTO_TEST_CASE( one_hardfork_carries_everything )
 { try {
-  BOOST_REQUIRE( HIVE_BLOCKCHAIN_VERSION == version( 1, 31, 0 ) );
+  // A patch release (1.31.1, ...) changes the last number only: witnesses vote on the hardfork version.
+  BOOST_REQUIRE( HIVE_BLOCKCHAIN_VERSION.major_v() == 1 && HIVE_BLOCKCHAIN_VERSION.minor_v() == 31 );
   BOOST_REQUIRE( HIVE_BLOCKCHAIN_HARDFORK_VERSION == HIVE_HARDFORK_1_31_VERSION );
 
   const hardfork_property_object& hardforks = db->get_hardfork_property_object();

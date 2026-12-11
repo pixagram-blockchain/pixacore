@@ -3,7 +3,9 @@
 Hardfork 31 carries upstream Hive's hardfork 29 features, native NFTs, the voting bar and the
 author reward curve. Its mainnet time is Monday, 21 December 2026 12:00:00 UTC
 (`HIVE_HARDFORK_1_31_TIME`, `libraries/protocol/hardfork.d/1_31.hf`); it is applied at the first
-block at or after that time for which the scheduled witnesses run release 1.31.0 and vote for it.
+block at or after that time for which the scheduled witnesses run release 1.31.0 or 1.31.1 and vote
+for it. 1.31.1 is 1.31.0 with a build fix (the full build, which the Docker image needs, did not
+compile); both vote for the same hardfork.
 Until release 1.31.0 the last three were a separate, unscheduled hardfork 32; they were folded
 into hardfork 31 before either was scheduled (`HIVE_NUM_HARDFORKS` is 31).
 
