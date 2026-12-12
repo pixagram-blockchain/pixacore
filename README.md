@@ -10,8 +10,8 @@ This repository holds its node software, `hived`, and the `cli_wallet`.
 
 | You want | Use |
 |---|---|
-| A witness (block producer) | [pixagram-blockchain/witness](https://github.com/pixagram-blockchain/witness) |
-| A public API node | [pixagram-blockchain/pixagram-node](https://github.com/pixagram-blockchain/pixagram-node) |
+| A witness (block producer) | [pixagram-blockchain/pixa-node-witness](https://github.com/pixagram-blockchain/pixa-node-witness) |
+| A public API node | [pixagram-blockchain/pixa-node-api](https://github.com/pixagram-blockchain/pixa-node-api) |
 | A witness price feed | [pixagram-blockchain/bigmac-feed](https://github.com/pixagram-blockchain/bigmac-feed) |
 
 Docker images are published as `pixarex/pixacore:<version>`, for example `pixarex/pixacore:1.31.1`:
