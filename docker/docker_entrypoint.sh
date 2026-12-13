@@ -6,7 +6,16 @@ set -euo pipefail
 # This is only needed when bind-mounting volumes owned by a non-1000 UID.
 if [[ -n "${HIVED_UID:-}" ]] && [[ "${HIVED_UID}" =~ ^[0-9]+$ ]] && [[ "${HIVED_UID}" -ne 0 ]] && [[ "${HIVED_UID}" -ne "$(id -u)" ]]; then
   echo "Remapping hived UID to ${HIVED_UID}"
-  sudo -n usermod -o -u "${HIVED_UID}" hived
+  # usermod only changes the uid that /etc/passwd gives hived: this shell was
+  # started as uid 1000 and keeps it, and so would hived. So remap and start the
+  # entrypoint again under the new uid, in one root shell (after the remap, sudo
+  # no longer knows uid 1000 and refuses to run). sudo resets the environment and
+  # cannot keep it, so it is passed through env -i. On the second pass id -u
+  # equals HIVED_UID and this block is skipped.
+  mapfile -d '' HIVED_ENV < <(env -0)
+  exec sudo -n -- /bin/bash -c \
+    'usermod -o -u "$1" hived && shift && exec setpriv --reuid=hived --regid=users --init-groups "$@"' \
+    remap "${HIVED_UID}" /usr/bin/env -i "${HIVED_ENV[@]}" "$0" "$@"
 fi
 
 SCRIPTDIR="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
