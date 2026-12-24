@@ -538,6 +538,7 @@ namespace graphene { namespace net {
       fc::future<void>              _advertise_inventory_loop_done;
       std::set<std::shared_ptr<full_block_type>> _new_block_inventory;
       std::set<std::shared_ptr<full_transaction_type>> _new_transaction_inventory;
+      std::map<item_hash_t, fc::ip::endpoint> _transaction_primary_routes;
       // @}
 
       fc::future<void>     _terminate_inactive_connections_loop_done;
@@ -814,6 +815,7 @@ namespace graphene { namespace net {
 
       fc::ip::endpoint         get_actual_listening_endpoint() const;
       std::vector<peer_status> get_connected_peers() const;
+      std::vector<fc::ip::endpoint> get_connected_peer_endpoints() const;
       uint32_t                 get_connection_count() const;
 
       void broadcast(const std::shared_ptr<full_block_type>& full_block, const message_propagation_data& propagation_data);
@@ -821,6 +823,8 @@ namespace graphene { namespace net {
       void advertise_block(const std::shared_ptr<full_block_type>& full_block);
       void broadcast(const std::shared_ptr<full_block_type>& full_block);
       void broadcast(const std::shared_ptr<hive::chain::full_transaction_type>& full_transaction);
+      void broadcast(const std::shared_ptr<hive::chain::full_transaction_type>& full_transaction,
+        const fc::ip::endpoint& primary_peer);
 
       void sync_from(const item_id& current_head_block, const std::vector<uint32_t>& hard_fork_block_numbers);
       bool is_connected() const;
@@ -1541,8 +1545,20 @@ namespace graphene { namespace net {
         // we're computing the messages)
         std::list<std::pair<peer_connection_ptr, item_ids_inventory_message>> inventory_messages_to_send;
 
+        std::vector<peer_connection_ptr> peers_to_advertise;
+        peers_to_advertise.reserve(_active_connections.size());
+        if (_node_configuration.priority_vote_peer.port() != 0)
+          for (const peer_connection_ptr& peer : _active_connections)
+            if (peer->get_remote_endpoint() == _node_configuration.priority_vote_peer)
+              peers_to_advertise.push_back(peer);
         for (const peer_connection_ptr& peer : _active_connections)
+          if (peer->get_remote_endpoint() != _node_configuration.priority_vote_peer)
+            peers_to_advertise.push_back(peer);
+
+        for (const peer_connection_ptr& peer : peers_to_advertise)
         {
+          const bool is_priority_vote_peer = _node_configuration.priority_vote_peer.port() != 0 &&
+            peer->get_remote_endpoint() == _node_configuration.priority_vote_peer;
           // only advertise to peers who are in sync with us
           //wdump((peer->peer_needs_sync_items_from_us));
           if (!peer->peer_needs_sync_items_from_us)
@@ -1570,6 +1586,11 @@ namespace graphene { namespace net {
             for (const std::shared_ptr<full_transaction_type>& full_transaction_to_advertise : transaction_inventory_to_advertise)
             {
               item_id item_to_advertise{graphene::net::trx_message_type, full_transaction_to_advertise->get_legacy_transaction_message_hash()};
+              const auto primary_route = _transaction_primary_routes.find(item_to_advertise.item_hash);
+              const bool is_primary_route = primary_route != _transaction_primary_routes.end() &&
+                peer->get_remote_endpoint() == primary_route->second;
+              if (primary_route != _transaction_primary_routes.end() && !is_primary_route)
+                continue;
 
               if (peer->inventory_advertised_to_peer.find(item_to_advertise) == peer->inventory_advertised_to_peer.end() &&
                   peer->inventory_peer_advertised_to_us.find(item_to_advertise) == peer->inventory_peer_advertised_to_us.end())
@@ -1579,6 +1600,15 @@ namespace graphene { namespace net {
                 ++total_items_to_send_to_this_peer;
                 testnetlog("advertising transaction ${id} to peer ${endpoint}", ("id", item_to_advertise.item_hash)("endpoint", peer->get_remote_endpoint()));
                 dlog("advertising transaction ${id} to peer ${endpoint}", ("id", item_to_advertise.item_hash)("endpoint", peer->get_remote_endpoint()));
+                if (is_priority_vote_peer || is_primary_route)
+                  for (const auto& operation : full_transaction_to_advertise->get_transaction().operations)
+                  {
+                    if (operation.which() != hive::protocol::operation::tag<hive::protocol::vote_operation>::value)
+                      continue;
+                    ilog("P2P_ROUTE_VOTE transaction=${transaction} peer=${peer} primary=${primary}",
+                      ("transaction", full_transaction_to_advertise->get_transaction_id())
+                      ("peer", peer->get_remote_endpoint())("primary", is_primary_route));
+                  }
               }
             }
             dlog("advertising ${count} new item(s) of ${types} type(s) to peer ${endpoint}",
@@ -4223,6 +4253,11 @@ namespace graphene { namespace net {
                   (block_num)(block_id)("peer", originating_peer->get_remote_endpoint())(legacy_block_message_hash));
           _delegate->handle_block(full_block, false);
           message_validated_time = fc::time_point::now();
+          const int64_t received_at_ms = message_receive_time.sec_since_epoch() * 1000LL
+            + ( message_receive_time.time_since_epoch().count() % 1000000 ) / 1000;
+          ilog("BLOCK_FIRST_RECEIPT block_num=${block_num} block_id=${block_id} witness=${witness} peer=${peer} received_at_ms=${received_at_ms}",
+            (block_num)(block_id)("witness", full_block->get_block_header().witness)
+            ("peer", originating_peer->get_remote_endpoint())(received_at_ms));
           ilog("Successfully pushed block ${block_num} (id:${block_id})", (block_num)(block_id));
           _most_recent_blocks_accepted.push_back(block_id);
 
@@ -4519,6 +4554,22 @@ namespace graphene { namespace net {
           dlog("passing message containing transaction ${trx} to client", ("trx", full_transaction->get_transaction_id()));
           _message_ids_currently_being_processed.insert(message_hash);
           _delegate->handle_transaction(full_transaction);
+          const int64_t received_at_ms = message_receive_time.sec_since_epoch() * 1000LL
+            + ( message_receive_time.time_since_epoch().count() % 1000000 ) / 1000;
+          for( const auto& operation : full_transaction->get_transaction().operations )
+          {
+            if( operation.which() != hive::protocol::operation::tag<hive::protocol::vote_operation>::value )
+              continue;
+            const auto& vote = operation.get<hive::protocol::vote_operation>();
+            const std::string voter = vote.voter;
+            if( voter == "top.witness" || voter == "bot" )
+            {
+              ilog("VOTE_RACE_RECEIPT voter=${voter} author=${author} permlink=${permlink} transaction=${transaction} peer=${peer} received_at_ms=${received_at_ms}",
+                ("voter", voter)("author", vote.author)("permlink", vote.permlink)
+                ("transaction", full_transaction->get_transaction_id())
+                ("peer", originating_peer->get_remote_endpoint())(received_at_ms));
+            }
+          }
           _message_ids_currently_being_processed.erase(message_hash);
           message_validated_time = fc::time_point::now();
         }
@@ -6210,6 +6261,21 @@ namespace graphene { namespace net {
       return statuses;
     }
 
+    std::vector<fc::ip::endpoint> node_impl::get_connected_peer_endpoints() const
+    {
+      VERIFY_CORRECT_THREAD();
+      std::vector<fc::ip::endpoint> endpoints;
+      endpoints.reserve(_active_connections.size());
+      for (const peer_connection_ptr& peer : _active_connections)
+      {
+        ASSERT_TASK_NOT_PREEMPTED();
+        const fc::optional<fc::ip::endpoint> endpoint = peer->get_remote_endpoint();
+        if (endpoint && !peer->peer_needs_sync_items_from_us)
+          endpoints.push_back(*endpoint);
+      }
+      return endpoints;
+    }
+
     uint32_t node_impl::get_connection_count() const
     {
       VERIFY_CORRECT_THREAD();
@@ -6282,7 +6348,16 @@ namespace graphene { namespace net {
     void node_impl::broadcast(const std::shared_ptr<full_transaction_type>& full_transaction)
     {
       VERIFY_CORRECT_THREAD();
-      // this version is called directly from the client
+      _transaction_primary_routes.erase(full_transaction->get_legacy_transaction_message_hash());
+      message_propagation_data propagation_data{fc::time_point::now(), fc::time_point::now(), _node_id};
+      broadcast(full_transaction, propagation_data);
+    }
+
+    void node_impl::broadcast(const std::shared_ptr<full_transaction_type>& full_transaction,
+      const fc::ip::endpoint& primary_peer)
+    {
+      VERIFY_CORRECT_THREAD();
+      _transaction_primary_routes[full_transaction->get_legacy_transaction_message_hash()] = primary_peer;
       message_propagation_data propagation_data{fc::time_point::now(), fc::time_point::now(), _node_id};
       broadcast(full_transaction, propagation_data);
     }
@@ -6553,6 +6628,11 @@ namespace graphene { namespace net {
     INVOKE_IN_IMPL(get_connected_peers);
   }
 
+  std::vector<fc::ip::endpoint> node::get_connected_peer_endpoints() const
+  {
+    INVOKE_IN_IMPL(get_connected_peer_endpoints);
+  }
+
   uint32_t node::get_connection_count() const
   {
     INVOKE_IN_IMPL(get_connection_count);
@@ -6566,6 +6646,12 @@ namespace graphene { namespace net {
   void node::broadcast(const std::shared_ptr<full_transaction_type>& full_transaction) 
   { 
     INVOKE_IN_IMPL(broadcast, full_transaction);
+  }
+
+  void node::broadcast(const std::shared_ptr<full_transaction_type>& full_transaction,
+    const fc::ip::endpoint& primary_peer)
+  {
+    INVOKE_IN_IMPL(broadcast, full_transaction, primary_peer);
   }
 
   void node::sync_from(const item_id& current_head_block, const std::vector<uint32_t>& hard_fork_block_numbers)

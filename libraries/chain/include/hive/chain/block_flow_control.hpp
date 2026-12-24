@@ -121,7 +121,8 @@ public:
     NONE, //no report
     MINIMAL, //just basic block stats
     REGULAR, //almost everything, useful for non-API nodes
-    FULL //everything, useful for API nodes
+    FULL, //everything, useful for API nodes
+    FULL_BLOCK //FULL stats plus full block content at p2p receipt
   };
   enum class report_output { DLOG, ILOG, NOTIFY, BOTH, JSONL };
 
@@ -176,6 +177,8 @@ public:
 
   const block_stats& get_stats() const { return stats; }
   fc::variant_object get_report( report_type rt ) const;
+  fc::variant_object get_full_block_report() const;
+  static bool full_block_notification_enabled();
 
   phase get_phase() const { return current_phase; }
   bool finished() const { return current_phase == phase::END; }

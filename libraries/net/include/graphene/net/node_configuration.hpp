@@ -33,6 +33,7 @@ struct node_configuration
    uint32_t peer_inactivity_timeout = GRAPHENE_NET_PEER_HANDSHAKE_INACTIVITY_TIMEOUT;
 
    bool peer_advertising_disabled = false;
+   fc::ip::endpoint priority_vote_peer;
 
    uint32_t maximum_number_of_blocks_to_handle_at_one_time = GRAPHENE_NET_MAX_NUMBER_OF_BLOCKS_TO_HANDLE_AT_ONE_TIME;
    uint32_t maximum_number_of_sync_blocks_to_prefetch = GRAPHENE_NET_MAX_NUMBER_OF_BLOCKS_TO_PREFETCH;
@@ -52,6 +53,7 @@ FC_REFLECT(graphene::net::node_configuration,
    (peer_connection_retry_timeout)
    (peer_inactivity_timeout)
    (peer_advertising_disabled)
+   (priority_vote_peer)
    (maximum_number_of_blocks_to_handle_at_one_time)
    (maximum_number_of_sync_blocks_to_prefetch)
    (maximum_blocks_per_peer_during_syncing)
