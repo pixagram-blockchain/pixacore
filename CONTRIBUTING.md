@@ -2,8 +2,8 @@
 
 ## Security issues
 
-Do **not** open a public issue for a security vulnerability. Email it to
-[matus@pixagram.com](mailto:matus@pixagram.com) instead.
+Do **not** open a public issue for a security vulnerability. Open the **Security** tab of this
+repository and choose **Report a vulnerability** instead: only you and the maintainers see the report.
 
 ## Bugs
 
