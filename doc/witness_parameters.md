@@ -65,3 +65,17 @@ A witness published URL, usually to a public seed node they operate, or a post a
 ### new_signing_key
 
 Sets the signing key for the witness, which is used to sign blocks.
+
+### transfer_blacklist_add, transfer_blacklist_remove, vote_blacklist_add, vote_blacklist_remove
+
+From hardfork 32 on. They add account names to, or take them off, the two lists of the witness. These are not medians: an
+account is restricted while 17 of the 21 counting witnesses name it on the same list. On the transfer blacklist no value can
+leave the account, on the vote blacklist it can't vote. See
+[hf32-conversions-and-witness-lists.md](hf32-conversions-and-witness-lists.md).
+
+- Like every `witness_set_properties`, the operation needs `key`, the present block signing key, and is signed with it.
+- The value is a packed set of account names: the number of names as a varint, then each name as a string.
+- One operation can hold 400 names per list, added and removed together. A witness can have 5,000 names on each list.
+- Every name has to be an existing account. `pixa.omnibus`, `steem.dao`, `null`, `temp` and `miners` can't be added.
+- A misspelt key is ignored without an error, and so are these four before hardfork 32. Read the list back with
+  `database_api.list_witness_blacklist`.

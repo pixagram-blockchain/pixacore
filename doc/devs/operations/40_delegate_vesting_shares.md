@@ -58,3 +58,7 @@ After the operation:
 \- when the delegator receives the delegated vesting shares back, the virtual operation: return\_vesting\_delegation\_operation is generated.  
 
 \- RC cost is paid by { delegator }.
+
+## From hardfork 32
+
+An account on the transfer or on the vote blacklist of 17 witnesses can only make a lease smaller. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

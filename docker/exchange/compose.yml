@@ -6,7 +6,7 @@ name: hived-exchange
 
 services:
   hived:
-    image: ${HIVED_IMAGE:-hiveio/hive}:${HIVED_VERSION:?set HIVED_VERSION in .env}
+    image: ${HIVED_IMAGE:-pixarex/pixacore}:${HIVED_VERSION:?set HIVED_VERSION in .env}
     restart: unless-stopped
     init: true
     # hived flushes its state on shutdown; give it time before docker kills it.
@@ -42,7 +42,7 @@ services:
   cli_wallet:
     profiles:
       - wallet
-    image: ${HIVED_IMAGE:-hiveio/hive}:${HIVED_VERSION:?set HIVED_VERSION in .env}
+    image: ${HIVED_IMAGE:-pixarex/pixacore}:${HIVED_VERSION:?set HIVED_VERSION in .env}
     restart: unless-stopped
     entrypoint: ["/home/hived/bin/cli_wallet"]
     command:

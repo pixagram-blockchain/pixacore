@@ -141,3 +141,7 @@ To sell every copy still with the author at one price, list edition 0 once:
 
 (no `expiration`: the offer never expires), and each buyer sends `nft_buy` with edition 0 and that price. To give some copies their own price, list
 them one by one: they leave the reserve while their offer stands.
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can only take back an offer (nft\_unlist). Its open offers stay listed, but nobody can buy them. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

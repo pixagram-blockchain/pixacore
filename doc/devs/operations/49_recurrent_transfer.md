@@ -74,3 +74,7 @@ After the operation:
 \- if the first transfer fails because of the lack of funds, it will not be automatically repeated. 
 
 \- if the recurrent transfer was executed at least one time and the generation of recurrent transfer fails because of the lack of funds, the virtual operation: failed_recurrent_transfer_operation is generated. 
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can only cancel a recurrent transfer (amount 0). Each due payment of the ones it has fails with failed\_recurrent\_transfer\_operation and counts like a failure for lack of funds: after 10 in a row the recurrent transfer is deleted. One that is left pays again when the restriction has ended. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

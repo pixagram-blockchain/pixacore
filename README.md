@@ -14,7 +14,7 @@ This repository holds its node software, `hived`, and the `cli_wallet`.
 | A public API node | [pixagram-blockchain/pixa-node-api](https://github.com/pixagram-blockchain/pixa-node-api) |
 | A witness price feed | [pixagram-blockchain/bigmac-feed](https://github.com/pixagram-blockchain/bigmac-feed) |
 
-Docker images are published as `pixarex/pixacore:<version>`, for example `pixarex/pixacore:1.31.1`:
+Docker images are published as `pixarex/pixacore:<version>`, for example `pixarex/pixacore:1.32.1`:
 the image is named after this repository (up to 1.30.1 it was published as `pixadock/pixagram`).
 The `mainnet` tag follows the current mainnet release.
 
@@ -40,11 +40,11 @@ The image includes `/home/hived/bin/cli_wallet`, which defaults to the Pixagram 
 
 ```bash
 docker run --rm -it -v "$PWD/wallet:/wallet" -w /wallet \
-  --entrypoint /home/hived/bin/cli_wallet pixarex/pixacore:1.31.1 -o
+  --entrypoint /home/hived/bin/cli_wallet pixarex/pixacore:1.32.1 -o
 ```
 
-`-o` runs it offline, for signing. To broadcast, point it at a node with
-`--server-rpc-endpoint=ws://<node>:<port>`.
+`-o` runs it offline, to make keys. It cannot sign a transaction offline. To sign and broadcast, point it
+at a node that has the plugin `wallet_bridge_api`, with `--server-rpc-endpoint=ws://<node>:<port>`.
 
 ## License
 

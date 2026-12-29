@@ -33,6 +33,8 @@ You need:
 
 \- your balance in PIXA is equal or higher than the operation amount.
 
+\- enough free conversion power and own PXP, and a debt ratio under 15% (from hardfork 32 on, see below).
+
 \- enough Resource Credit (RC)  to make an operation.
 
 
@@ -113,3 +115,12 @@ Hive amount: 38 095,2 \* 1050 / 404 = 99009,90
 **Collateral**:0 PIXA
 
 **Balance PXS:** 38 095,2 PXS
+
+## From hardfork 32
+
+- The new PXS must be worth no more than the free weekly conversion power of the account, 10% of the value of its PXP in seven days.
+- The account's own PXP (leased out included, borrowed not) must stay worth more than all PXS it holds, the new ones included.
+- The debt ratio must be under 15%, before and after the conversion.
+- An account on the transfer blacklist can't start a conversion. A waiting one finishes normally.
+
+See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

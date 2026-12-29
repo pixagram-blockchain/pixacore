@@ -43,3 +43,7 @@ After the operation:
 \- if the user transfers PIXA to account { hive.fund }, the virtual operation: dhf\_conversion\_operation is generated.
 
 \- RC cost is paid by { from } account.
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can't send this operation. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

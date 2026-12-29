@@ -54,3 +54,7 @@ After operation:
 \- RC cost is paid by {account}.    
 
 \- A vote is inactive when {voter} has an active proxy. When the proxy is removed, the vote will be activated.
+
+## From hardfork 32
+
+An account on the vote blacklist of 17 witnesses can't send this operation. The votes it has count zero until the restriction ends. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

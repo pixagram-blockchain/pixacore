@@ -1,6 +1,6 @@
 # Running an exchange node with Docker Compose
 
-This directory runs a Hive node the way an exchange needs one: a single `hived`
+This directory runs a Pixa node the way an exchange needs one: a single `hived`
 holding consensus state plus account history for your own accounts, and an
 optional `cli_wallet` daemon for signing. The whole deployment is three files:
 
@@ -16,13 +16,9 @@ procedure, and a fresh volume bootstraps itself.
 ## Requirements
 
 - Docker Engine with Compose v2.24 or newer.
-- 16 GB of RAM (32 GB recommended).
-- Fast **local** storage such as NVMe. A snapshot-only node (the default) needs a
-  few tens of GB: the state file ~5 GB in use (sparse, 8 GB nominal), the
-  unpacked snapshot ~7 GB until deleted, and account history that depends on how
-  many accounts you track. A node with a block log needs about 1 TB, since the
-  block log is ~550 GB and growing. Network-attached storage (for example AWS
-  EBS) is too slow for a replay; use an instance with physically attached NVMe.
+- 4 GB of RAM.
+- 40 GB of free **local** disk, such as NVMe. The chain is small (in December 2026 the block log was
+  about 1 GB) and it only grows. The state file is sparse: 8 GB nominal, far less in use.
 - Outbound internet access for the P2P network and the block log download.
   Accepting inbound connections on TCP 2001 helps the network but is optional.
 
@@ -45,38 +41,16 @@ procedure, and a fresh volume bootstraps itself.
 The first start bootstraps the node from whichever source `.env` names, and later
 starts leave the data alone, so the command never changes:
 
-- **Snapshot (default).** With `SNAPSHOT_URL` set, the container downloads a
-  state snapshot (~6 GB), loads it in a couple of minutes, and syncs forward
-  from the snapshot's date at roughly a thousand blocks per second. The
-  published exchange snapshot carries account history for the major exchange
-  accounts up to its block (the list is in the `example-exchange-config.ini`
-  published next to it); from that block on, the node records history for the
-  accounts in your `config.ini`. If your account is not in the snapshot, its
-  history before the snapshot date is missing and cannot be recovered without a
-  block log, but everything after it is recorded. A snapshot-only node keeps no
-  block log: it serves state, account history and the head block, but
-  `get_block` fails for older blocks with "has been pruned", and it cannot
-  replay. Use a snapshot made by the same hived version you run.
-- **Block log.** With `BLOCK_LOG_URL` set instead, the container downloads the
-  block log (~550 GB, resumable, safe to interrupt) into its data volume and
-  replays it. A replay finishes in well under a day on fast NVMe and ends with
-  `Done reindexing`; after that hived fetches the remaining blocks from the P2P
-  network. The node then holds every block, has history for your accounts from
-  genesis, and can be replayed again later.
-- **Snapshot and block log.** With both set, the container downloads both, loads
-  the snapshot, and hived replays the block log forward from the snapshot's block
-  on its own. Same download as the block log alone, but the replay shrinks from
-  the whole chain to the months since the snapshot, and the node keeps every block.
-- **Neither.** With both empty the node syncs from genesis over P2P. That is
-  slower than a replay because every block's signatures are verified, on the
-  order of a day on a fast machine, but it needs no download: started today, it
-  is done tomorrow either way. Add `block-log-split = 0` to `config.ini` to do
-  that without storing a block log at all.
+- **Neither (default).** With both empty the node syncs from genesis over P2P, keeps every block
+  and has the history of your accounts from the first block.
+- **Block log.** With `BLOCK_LOG_URL` set, the container downloads a block log (one file), replays it
+  and fetches the rest from the P2P network. The result is the same.
+- **Snapshot.** With `SNAPSHOT_URL` set, the container loads a state snapshot, which has to be made by
+  the same hived version. Account history before the snapshot is what the snapshot holds. Without a
+  block log the node can't replay, so every upgrade needs a new snapshot. No snapshot of the Pixa
+  chain is published.
 
-In every case hived runs with the `config.ini` from this directory. A snapshot
-contains state and account history, not configuration, so the example config
-published next to it is not used; only the plugin set has to match, and the
-shipped `config.ini` matches the published exchange snapshot.
+In every case hived runs with the `config.ini` from this directory.
 
 `docker compose ps` shows the node as `healthy` once its head block is at most
 `HIVED_HEALTHCHECK_MAX_BLOCK_AGE` seconds old. Until then it reports `starting`
@@ -99,7 +73,7 @@ answers, but with old data.
 
 ## Wallet
 
-Exchanges that build and sign transactions in their own backend with a Hive
+Exchanges that build and sign transactions in their own backend with a
 library do not need `cli_wallet` at all. Otherwise there are two ways to use it.
 
 **Interactive**, inside the running node's container. The wallet file is kept in
@@ -117,7 +91,9 @@ volume, which no other service can see:
 
 ```
 curl -s --data '{"jsonrpc":"2.0","method":"is_new","params":[],"id":1}' http://127.0.0.1:8093/
-docker compose cp wallet.json cli_wallet:/home/hived/datadir/wallet.json && docker compose restart cli_wallet
+docker compose cp wallet.json cli_wallet:/home/hived/datadir/wallet.json
+docker compose exec -u root cli_wallet chown hived:users /home/hived/datadir/wallet.json
+docker compose restart cli_wallet
 ```
 
 ## Where the data lives
@@ -140,29 +116,52 @@ time the container is recreated.
 
 ## Upgrading
 
-1. Set `HIVED_VERSION` in `.env` to the new release.
-2. `docker compose pull && docker compose up -d`. The node is stopped cleanly
-   (it has three minutes to flush its state) and recreated on the new image.
-3. If the release notes say the version needs a replay, set
-   `HIVED_EXTRA_ARGS=--force-replay` in `.env` before step 2 and clear it after
-   the node is back. This discards the state and account history and rebuilds
-   both from the block log already on disk; nothing is downloaded again.
+A state file belongs to one hived version, so every upgrade needs one replay of the block log that is already on disk.
+Nothing is downloaded again.
 
-The same `--force-replay` step is needed after changing the tracked accounts in
-`config.ini`. For a release that needs a replay, consider running the upgrade on a
-second machine and switching over once it has caught up, to avoid downtime.
+1. Set `HIVED_VERSION` in `.env` to the new release and run `docker compose pull`; the old node keeps running meanwhile.
+2. Replay with the new version, then start it:
 
-A snapshot-only node has no block log to replay from. When a release needs a replay,
-or the tracked accounts change, it starts over from a fresh snapshot: stop the
-stack, delete the state volume and the unpacked snapshot, point `SNAPSHOT_URL`
-at a snapshot made by the new version, and start again:
+   ```
+   docker compose down
+   docker compose run --rm -e HIVED_AUTO_REPLAY=0 hived --config=/home/hived/config.ini --force-replay --exit-before-sync
+   docker compose up -d
+   ```
+
+   Withdrawals and deposits have to wait until `docker compose ps` says `healthy`. To avoid the gap, do the upgrade on a
+   second machine and switch over.
+
+The same replay is needed after changing the tracked accounts in `config.ini`. A node that was started from a snapshot alone
+has no block log to replay, so it has to sync again. Its data volume also holds the wallet file of the interactive wallet:
+save that first.
 
 ```
+docker compose cp hived:/home/hived/datadir/wallet.json wallet-interactive.json   # if you use the interactive wallet
+# now empty SNAPSHOT_URL in .env, or the node loads the old snapshot again
 docker compose down
-docker volume rm hived-exchange_hived-shm
-docker compose run --rm --entrypoint rm hived -rf /home/hived/datadir/snapshot
+docker volume rm hived-exchange_hived-data hived-exchange_hived-shm
 docker compose up -d
+docker compose cp wallet-interactive.json hived:/home/hived/datadir/wallet.json
+docker compose exec -u root hived chown hived:users /home/hived/datadir/wallet.json
 ```
+
+Don't use `docker compose down -v` for this: it also deletes the volume `wallet` with the daemon's keys.
+
+### Release 1.32.1 (hardfork 32, 2026-12-31 12:00 UTC)
+
+Upgrade before that time, with the steps above. A node on 1.31.1 stops at the hardfork and then answers with old data: pause
+deposits and withdrawals that depend on it until it is upgraded. Going back to 1.31.1 is possible until the hardfork, with
+the same steps, and not after it. What an exchange has to change:
+
+- **Credit a withdrawal from savings from `fill_transfer_from_savings_operation`**, and look at its `to`. When 17 witnesses
+  restrict the sender, a withdrawal that was on its way to you goes back to the sender.
+- **A returned conversion** adds PXS to an account with a new operation, `convert_request_returned_operation` (95). A
+  conversion of PXS to PIXA that still waits at the hardfork is not paid in PIXA: its PXS come back this way when its 3.5
+  days are over, and not earlier.
+- **Your own account** can be restricted too. `database_api.find_accounts` shows it as `transfer_restricted`; every
+  transfer out of it is then refused.
+
+See [hf32-conversions-and-witness-lists.md](../../doc/hf32-conversions-and-witness-lists.md).
 
 ## Troubleshooting
 
@@ -176,7 +175,7 @@ docker compose up -d
 - `Block ... has been pruned` from `get_block` means the node was bootstrapped
   from a snapshot and only holds its head block; use account history calls, or
   bootstrap from a block log if your integration scans blocks.
-- `docker compose down -v` deletes the volumes, including the block log. Plain
+- `docker compose down -v` deletes the volumes: the block log and **both wallet files with their keys**. Plain
   `docker compose down` keeps them.
 
 ## Migrating from the script-based setup

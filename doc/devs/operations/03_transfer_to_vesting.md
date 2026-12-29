@@ -58,3 +58,7 @@ After the operation:
 \- RC max\_mana is increased.
 
 \- RC cost is paid by {from} account (RC current\_mana is reduced).
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can only stake for itself. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

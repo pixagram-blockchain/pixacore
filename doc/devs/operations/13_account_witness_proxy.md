@@ -40,3 +40,7 @@ After the operation:
 \- RC cost is paid by {account}.    
 
 \- if the proxy is changed or removed, the virtual operation: proxy\_cleared\_operation is generated.
+
+## From hardfork 32
+
+An account on the vote blacklist of 17 witnesses can't send this operation. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

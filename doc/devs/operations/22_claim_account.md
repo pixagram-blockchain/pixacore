@@ -41,3 +41,7 @@ After the operation:
 \- PIXA or Recourse Credit balance is decreased by { fee }.
 
 \- RC cost is paid by { account }.
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can't send this operation. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

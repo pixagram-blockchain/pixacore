@@ -7,7 +7,7 @@ repository and choose **Report a vulnerability** instead: only you and the maint
 
 ## Bugs
 
-Open an [issue](https://github.com/pixagram-blockchain/pixagram/issues). Include the
+Open an [issue](https://github.com/pixagram-blockchain/pixacore/issues). Include the
 `hived` version, what you did, what you expected, what happened, and the relevant log output.
 
 ## Pull requests

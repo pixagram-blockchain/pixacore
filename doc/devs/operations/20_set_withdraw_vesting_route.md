@@ -42,3 +42,7 @@ After the operation:
 \- the defined percent of vesting shares will be transferred to {to\_account} during every power down.
 
 \- RC cost is paid by { from\_account}.
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can't set a route to another account, and routes it has are ignored: each step of its power down goes to the account itself. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

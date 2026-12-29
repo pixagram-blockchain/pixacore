@@ -1,7 +1,8 @@
 # HF31: the author reward curve
 
-Hardfork 31 changes how the reward fund is divided between posts. It ships with the NFTs and the
-voting bar (`hf31-nft-and-voting-bar.md`); mainnet time: Monday, 21 December 2026 12:00:00 UTC.
+Hardfork 31 changed how the reward fund is divided between posts. It came with the NFTs and the
+voting bar (`hf31-nft-and-voting-bar.md`) and has been active on mainnet since block 3107583,
+Monday, 21 December 2026 12:00:00 UTC.
 
 | | Until HF31 | From HF31 |
 |---|---|---|
@@ -87,9 +88,9 @@ Share of the fund by rank of the post:
 | From HF31 | 15.9 | 18.4 | 31.5 | 18.2 | 11.5 | 4.6 |
 
 The top 3% of posts receive 34.2% of the fund (23.2% until HF31), the next 17% receive 49.7%
-(49.0%) and the other 80% receive 16.1% (27.8%). 603 posts are paid more than today. The post at
-the 1% rank is paid 1.5 times what it is paid today, the one at 3% 1.4 times, at 10% the same, at
-20% 0.7 times, and the median post 0.49 times.
+(49.0%) and the other 80% receive 16.1% (27.8%). 603 posts are paid more than by the old rule.
+The post at the 1% rank is paid 1.5 times what the old rule paid it, the one at 3% 1.4 times, at
+10% the same, at 20% 0.7 times, and the median post 0.49 times.
 
 ## Large holders and cheap posts
 
@@ -104,7 +105,7 @@ the 1% rank is paid 1.5 times what it is paid today, the one at 3% 1.4 times, at
 | 140,000 posts of 10 PXP | 1.9% | 0.8% | 0.44 times |
 
 A large holder who votes for its own post is paid about one and a half times its votes, where it
-is paid once today; under the first Steem curve, on the same data, 2% of the votes took 43.6% of
+was paid once until HF31; under the first Steem curve, on the same data, 2% of the votes took 43.6% of
 the fund and 10% took 95%. The ceiling is what bounds it: above the ceiling a vote is worth one
 vote. Splitting votes over many small posts loses more than half, and empty posts do not move the
 level. What is left to the chain is the downvote, whose pool is unchanged.
@@ -152,7 +153,7 @@ Posts are paid by the new curve from the next block on, whenever they were writt
   vote on a post nobody has seen yet, for the author and, through the 40%, for the curators. That
   is the point of the curve, and it is also what makes a vote for one's own big post pay one and a
   half times. Downvotes are the only counterweight.
-- **Most posts are paid less.** The median post is paid 0.49 times what it is paid today.
+- **Most posts are paid less.** The median post is paid 0.49 times what it was paid until HF31.
   With the smallest payout of 0.020 PXS, at the price of the replay, 33% of the posts with votes
   are paid at all, down from 40%.
 - **Whoever holds about half of all votes moves the level**, and with it the ceiling. Below that,
@@ -164,7 +165,7 @@ Posts are paid by the new curve from the next block on, whenever they were writt
 - **Estimates made the old way are wrong** (see above). Pixamind needs no change, because it
   stores the node's estimate; a front end that computes its own has to apply the curve.
 - Not modelled in the figures: the smallest payout, downvotes, and voters changing what they do.
-  The replay pays yesterday's votes by the new rule; voters will not vote the same way under it.
+  The replay pays votes from before the fork by the new rule; voters may vote differently under it.
 
 ## Tests
 

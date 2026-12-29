@@ -56,3 +56,7 @@ After the operation:
 \- when either { agent } or { to } reject the escrow or the time for approval is over, the escrow amount and {fee} are  transferred back to { from } balance and the virtual operation: escrow\_rejected\_operation is generated.
 
 \- RC cost is paid by { from }.
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can't send this operation. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

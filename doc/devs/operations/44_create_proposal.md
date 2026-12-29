@@ -47,8 +47,16 @@ After the operation:
 
 \- the proposal is published.
 
-\- if the proposal receives enough votes, the { receiver } receives { daily\_pay } PXS. The {daily\_pay/24} is transferred every hour - when it is transferred, the virtual operation: proposal\_pay is generated.
+\- if the proposal receives enough votes, the { receiver } receives { daily\_pay } PXS. The {daily\_pay/24} is transferred every hour, less of it above a debt ratio of 10% and nothing from 15% (from hardfork 32 on, see below) - when it is transferred, the virtual operation: proposal\_pay is generated.
 
 \- if the proposal doesn’t receive enough votes or a treasury account hasn't enough PXS, the {receiver} may not receive any PXS or may be paid partially.
 
 \- RC cost is paid by { creator }.
+
+## From hardfork 32
+
+Payments are cut by the same rate as the PXS of authors (pxs\_print\_rate): full up to a debt ratio of 10%, falling in a straight line, nothing from 15%. What is not paid stays in the treasury and is not paid later. The virtual operation proposal\_pay\_operation holds what was paid.
+
+An account on the transfer blacklist of 17 witnesses can't create or change a proposal; it can remove its own.
+
+See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

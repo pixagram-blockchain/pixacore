@@ -40,7 +40,7 @@ it as 1.31.0. The renamed upstream tests are in `tests/unit/tests/hf31_tests.cpp
 That is what release 1.31.0 does: every build has `HIVE_NUM_HARDFORKS` 31, and hardfork 31, which
 also carries native NFTs, the voting bar and the author reward curve
 ([hf31-nft-and-voting-bar.md](hf31-nft-and-voting-bar.md), [hf31-reward-curve.md](hf31-reward-curve.md)),
-is scheduled on mainnet for Monday, 21 December 2026 12:00:00 UTC.
+has been active on mainnet since block 3107583, Monday, 21 December 2026 12:00:00 UTC.
 
 ## Pixagram code carried onto the new upstream APIs
 

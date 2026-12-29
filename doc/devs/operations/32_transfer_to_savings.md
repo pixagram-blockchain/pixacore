@@ -44,3 +44,7 @@ After the operation:
 \- RC cost is paid by {from} account.
 
 \- if the balance is changed, but not more often than every 30 days, the virtual operation: interest\_operation is generated.
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can only move funds to its own savings. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

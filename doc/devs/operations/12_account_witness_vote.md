@@ -41,3 +41,7 @@ After the operation:
 \- the vote is added/removed.    
 
 \- RC cost is paid by {account}.
+
+## From hardfork 32
+
+An account on the vote blacklist of 17 witnesses can't send this operation. When its restriction starts, its witness votes and its proxy are removed; the votes have no operation of their own and don't come back. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

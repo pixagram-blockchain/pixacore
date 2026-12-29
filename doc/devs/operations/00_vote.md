@@ -77,3 +77,7 @@ After the operation:
 \- if the post or the comment receives the reward for the curator  and the author balance is, the virtual operation: curation\_reward\_operation is generated.
 
 \- the author reputation is reduced, when the post or comment is downvoted by the user with the higher reputation.
+
+## From hardfork 32
+
+An account on the vote blacklist of 17 witnesses can't send this operation. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

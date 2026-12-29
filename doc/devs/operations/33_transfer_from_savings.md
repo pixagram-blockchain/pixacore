@@ -45,3 +45,9 @@ After the operation:
 \- when the balance is increased, then the virtual operation: fill\_transfer\_from\_savings is generated. 
 
 \- RC cost is paid by {from} account.
+
+## From hardfork 32
+
+If {from} is on the transfer blacklist, it can only withdraw to itself, and withdrawals to others that are waiting go back to {from}: fill\_transfer\_from\_savings\_operation then names the sender as {to}. Credit a withdrawal from that operation, not from the request.
+
+See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

@@ -66,3 +66,7 @@ After the operation:
 - RC cost is paid by {owner} account.
 
 \- when there is partially or fully match, the virtual operation fill\_order\_operation is generated.
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can't send this operation. An order it had open is cancelled when another order meets it. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).

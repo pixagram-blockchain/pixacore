@@ -43,3 +43,7 @@ After the operation:
 \- when a new account is created, the virtual operation: account\_created\_operation is generated.
 
 \- RC cost is paid by { creator }.
+
+## From hardfork 32
+
+An account on the transfer blacklist of 17 witnesses can't send this operation. See [hf32-conversions-and-witness-lists.md](../../hf32-conversions-and-witness-lists.md).
