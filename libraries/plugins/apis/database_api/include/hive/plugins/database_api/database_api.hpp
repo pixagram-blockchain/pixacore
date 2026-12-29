@@ -137,6 +137,27 @@ class database_api
       */
       (list_nft_editions)
 
+      /////////////////////////////////
+      // Blacklists of the witnesses //
+      /////////////////////////////////
+
+      /**
+      * @brief The witnesses whose blacklists count now, and how many of them have to name an account to restrict it
+      */
+      (get_blacklist_witnesses)
+      /**
+      * @brief Names on one blacklist ("transfer" or "vote") of one witness
+      */
+      (list_witness_blacklist)
+      /**
+      * @brief What the witnesses say about up to 100 accounts, on both blacklists
+      */
+      (find_account_restrictions)
+      /**
+      * @brief All accounts that are restricted or named by at least one of the counting witnesses
+      */
+      (list_account_restrictions)
+
       ////////////////////////////
       // Authority / validation //
       ////////////////////////////

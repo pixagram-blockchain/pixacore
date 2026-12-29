@@ -16,6 +16,7 @@
 #include <hive/chain/detail/state/dhf_objects.hpp>
 #include <hive/chain/detail/state/transaction_object.hpp>
 #include <hive/chain/detail/state/nft_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects_multiindex.hpp>
 #include <hive/chain/rc/rc_objects_multiindex.hpp>
 
 namespace hive { namespace chain {
@@ -172,7 +173,12 @@ state_object_size_info::state_object_size_info()
   nft_mint_char_size(
     PERSISTENT_STATE_BYTE ), //multiply by length of permlink
   nft_edition_size(
-    SIZE( nft_edition_index::MULTIINDEX_NODE_TYPE, 144 ) * PERSISTENT_STATE_BYTE ) //one copy out of the reserve
+    SIZE( nft_edition_index::MULTIINDEX_NODE_TYPE, 144 ) * PERSISTENT_STATE_BYTE ), //one copy out of the reserve
+
+  // blacklists of witnesses (HF32)
+  witness_blacklist_name_size( //the name on the list of the witness and the counter of witnesses that name the account
+    SIZE( blacklist_entry_index::MULTIINDEX_NODE_TYPE, 120 ) * PERSISTENT_STATE_BYTE +
+    SIZE( account_restriction_index::MULTIINDEX_NODE_TYPE, 112 ) * PERSISTENT_STATE_BYTE )
 {}
 
 operation_exec_info::operation_exec_info()
@@ -229,6 +235,7 @@ operation_exec_info::operation_exec_info()
   feed_publish_time( 469 + 2233 + 213 + 144 ),
   limit_order_cancel_time( 407 + 5986 + 204 + 142 ),
   witness_set_properties_time( 3986 + 4920 + 310 + 234 ),
+  witness_blacklist_name_time( 20000 ), //HF32: ESTIMATE - four lookups, up to two objects created or removed; the last of the needed witnesses also ends votes of the account
   create_proposal_time( 831 + 24323 + 5666 + 2168 ), //processing not counted since it depends on too many variables
   update_proposal_time( 820 + 11193 + 4501 + 267 ),
   update_proposal_votes_time( 503 + 12602 + 2993 + 1206 ),

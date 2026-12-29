@@ -2,6 +2,7 @@
 #include <hive/chain/detail/state/savings_withdraw_object_multiindex.hpp>
 #include <hive/chain/detail/state/decline_voting_rights_request_object_multiindex.hpp>
 #include <hive/chain/detail/state/limit_order_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
 
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
 #include <hive/chain/database_virtual_operations.hpp>
@@ -154,7 +155,9 @@ void database::process_savings_withdraws()
   while( itr != idx.end() && itr->get_completion_time() <= now )
   {
     temp_balance withdrawn( itr->get_withdraw_amount().symbol );
-    auto vop = fill_transfer_from_savings_operation( itr->get_from(), itr->get_to(),
+    // funds of an account on the transfer blacklist of the witnesses can't go to someone else
+    const account_name_type receiver = is_restricted( itr->get_from(), blacklist_type::transfer ) ? itr->get_from() : itr->get_to();
+    auto vop = fill_transfer_from_savings_operation( itr->get_from(), receiver,
       itr->get_withdraw_amount(), itr->get_request_id(), to_string( itr->get_memo() ) );
 
     modify( *itr, [&]( savings_withdraw_object& swo )
@@ -162,7 +165,7 @@ void database::process_savings_withdraws()
       swo.access_amount().transfer_to( withdrawn );
     } );
 
-    adjust_balance( get_account( itr->get_to() ), withdrawn, withdrawn.as_asset() );
+    adjust_balance( get_account( receiver ), withdrawn, withdrawn.as_asset() );
 
     modify( get_account( itr->get_from() ), [&]( account_object& a )
     {
@@ -269,6 +272,12 @@ bool database::apply_order( const limit_order_object& new_order_object )
   {
     auto old_limit_itr = limit_itr;
     ++limit_itr;
+    if( is_restricted( old_limit_itr->get_seller(), blacklist_type::transfer ) )
+    {
+      // the funds can't leave the seller, so they come back to it and the search for a counterpart continues
+      cancel_order( *old_limit_itr );
+      continue;
+    }
     // match returns 2 when only the old order was fully filled. In this case, we keep matching; otherwise, we stop.
     finished = ( match(new_order_object, *old_limit_itr, old_limit_itr->get_sell_price()) & 0x1 );
   }

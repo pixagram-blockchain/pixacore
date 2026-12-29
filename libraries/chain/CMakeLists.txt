@@ -29,6 +29,9 @@ set( SOURCES
              database_delegation.cpp
              database_dhf.cpp
              database_nft.cpp
+             database_conversion_power.cpp
+             database_blacklist.cpp
+             blacklist_guard.cpp
              database_rc_core.cpp
              database_rc_delegation.cpp
 

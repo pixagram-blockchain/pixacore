@@ -65,6 +65,8 @@
 #include <hive/chain/detail/state/reward_fund_object_multiindex.hpp>
 #include <hive/chain/detail/state/recurrent_transfer_object_multiindex.hpp>
 #include <hive/chain/detail/state/nft_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects_multiindex.hpp>
+#include <hive/chain/detail/state/conversion_power_object_multiindex.hpp>
 #include <hive/chain/detail/state/convert_request_object_multiindex.hpp>
 #include <hive/chain/detail/state/collateralized_convert_request_object_multiindex.hpp>
 #include <hive/chain/detail/state/escrow_object_multiindex.hpp>
@@ -746,8 +748,8 @@ BOOST_AUTO_TEST_CASE( chain_object_size )
   BOOST_CHECK_EQUAL( sizeof( account_authority_index::MULTIINDEX_NODE_TYPE ), 312u );
   BOOST_CHECK_EQUAL( sizeof( liquidity_reward_balance_object ), 48u ); //obsolete - only created/modified up to HF12 (683 objects)
   BOOST_CHECK_EQUAL( sizeof( liquidity_reward_balance_index::MULTIINDEX_NODE_TYPE ), 144u );
-  BOOST_CHECK_EQUAL( sizeof( witness_object ), 352u ); //small but potentially as many as account_object
-  BOOST_CHECK_EQUAL( sizeof( witness_index::MULTIINDEX_NODE_TYPE ), 544u );
+  BOOST_CHECK_EQUAL( sizeof( witness_object ), 368u ); //small but potentially as many as account_object
+  BOOST_CHECK_EQUAL( sizeof( witness_index::MULTIINDEX_NODE_TYPE ), 560u );
 
   //lasting objects (operation to create and remove, but with potential to grow)
   BOOST_CHECK_EQUAL( sizeof( vesting_delegation_object ), 24u ); //1M+ (potential of account_object squared !!!)
@@ -776,8 +778,8 @@ BOOST_AUTO_TEST_CASE( chain_object_size )
   BOOST_CHECK_EQUAL( sizeof( comment_cashout_ex_index::MULTIINDEX_NODE_TYPE ), 128u );
   BOOST_CHECK_EQUAL( sizeof( comment_vote_object ), 40u ); //at most <7d> of votes on unpaid comments
   BOOST_CHECK_EQUAL( sizeof( comment_vote_index::MULTIINDEX_NODE_TYPE ), 136u );
-  BOOST_CHECK_EQUAL( sizeof( convert_request_object ), 24u ); //at most <3.5d> of conversion requests
-  BOOST_CHECK_EQUAL( sizeof( convert_request_index::MULTIINDEX_NODE_TYPE ), 120u );
+  BOOST_CHECK_EQUAL( sizeof( convert_request_object ), 32u ); //at most <3.5d> of conversion requests
+  BOOST_CHECK_EQUAL( sizeof( convert_request_index::MULTIINDEX_NODE_TYPE ), 128u );
   BOOST_CHECK_EQUAL( sizeof( collateralized_convert_request_object ), 32u ); //at most <3.5d> of conversion requests
   BOOST_CHECK_EQUAL( sizeof( collateralized_convert_request_index::MULTIINDEX_NODE_TYPE ), 128u );
   BOOST_CHECK_EQUAL( sizeof( escrow_object ), 104u ); //small but potentially lasting forever, limited to 255*account_object
@@ -798,6 +800,12 @@ BOOST_AUTO_TEST_CASE( chain_object_size )
   BOOST_CHECK_EQUAL( sizeof( nft_index::MULTIINDEX_NODE_TYPE ), 176u );
   BOOST_CHECK_EQUAL( sizeof( nft_edition_object ), 48u ); //permanent, one per copy that was offered or moved
   BOOST_CHECK_EQUAL( sizeof( nft_edition_index::MULTIINDEX_NODE_TYPE ), 144u );
+  BOOST_CHECK_EQUAL( sizeof( conversion_power_object ), 80u ); //one per account that converted within the last 8 days, or leased from one that did
+  BOOST_CHECK_EQUAL( sizeof( conversion_power_index::MULTIINDEX_NODE_TYPE ), 176u );
+  BOOST_CHECK_EQUAL( sizeof( blacklist_entry_object ), 20u ); //one per name on a blacklist of a witness
+  BOOST_CHECK_EQUAL( sizeof( blacklist_entry_index::MULTIINDEX_NODE_TYPE ), 120u );
+  BOOST_CHECK_EQUAL( sizeof( account_restriction_object ), 16u ); //one per account and blacklist that a counting witness names, or that is restricted
+  BOOST_CHECK_EQUAL( sizeof( account_restriction_index::MULTIINDEX_NODE_TYPE ), 112u );
   BOOST_CHECK_EQUAL( sizeof( rc_expired_delegation_object ), 16u ); //none most of the time (only used in very specific case)
   BOOST_CHECK_EQUAL( sizeof( rc_expired_delegation_index::MULTIINDEX_NODE_TYPE ), 80u );
 
@@ -1535,7 +1543,7 @@ BOOST_AUTO_TEST_CASE( chain_object_checksum )
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::proposal_object>(dtds), "271d1069441c109c3232723ffc2df5529f6ca8ff" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::proposal_vote_object>(dtds), "051b5701bcff97241e81b5c5b2b0218fcac6430d" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::hardfork_property_object>(dtds), "4ecdccee8197fee89331b329ee3f79f143299fea" );
-  BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::convert_request_object>(dtds), "e11f8b8a97c6fa8331d80b239191a6f63f090d0e" );
+  BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::convert_request_object>(dtds), "f526c543cddbb40045b607339cd3d9f366dbb085" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::collateralized_convert_request_object>(dtds), "f744ead843c2ff616d121097d4c56581d0a91ca4" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::escrow_object>(dtds), "f2853dee16141cf881b986fca80d668613686713" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::savings_withdraw_object>(dtds), "91c5c80def34fd1884a740a509b09285637ac3cf" );
@@ -1553,7 +1561,7 @@ BOOST_AUTO_TEST_CASE( chain_object_checksum )
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::transaction_object>(dtds), "e731dc38c978db7dc455b5d7b58680534ece0d98" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::witness_vote_object>(dtds), "3e0889f0fb4a54d281437774045bc9344680bc11" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::witness_schedule_object>(dtds), "7704c7f4ea92524366e85e1a398d19fe470fecde" );
-  BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::witness_object>(dtds), "2d1d4a85b3c858b2967dae69ea28e0d2f6fde609" );
+  BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::witness_object>(dtds), "548faf6629eb3a9ccfa9103aa8f27ed68d811e6c" );
 
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::rc_resource_param_object>(dtds), "2b3f6a9591921bd096abd944cbd69a4bb651031f" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::rc_pool_object>(dtds), "4c8c3f7ac723bbc93053bbbc56cca22e6b4febad" );
@@ -1567,6 +1575,10 @@ BOOST_AUTO_TEST_CASE( chain_object_checksum )
   //HF31: native NFTs
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::nft_object>(dtds), "12c274e137b9694f2094f7203f4fe8af2f870686" );
   BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::nft_edition_object>(dtds), "a185481eb9963ab41fc8d07982af2f2e14bf1ac3" );
+  BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::conversion_power_object>(dtds), "dd4dee3e71d2f2d35827c1a8b87f28d551416835" );
+  BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::blacklist_entry_object>(dtds), "0611e258b9f52888772683fddc474a30e517c672" );
+  BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::account_restriction_object>(dtds), "daab6b16da68b0a278b3468f64daecb1521d7855" );
+  BOOST_CHECK_EQUAL( get_decoded_type_checksum<hive::chain::blacklist_witnesses_object>(dtds), "c23ad15d7c8be864bb42a2a3a159820b75554795" );
 
 }
 

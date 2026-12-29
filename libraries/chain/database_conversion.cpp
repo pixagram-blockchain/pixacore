@@ -9,6 +9,7 @@
 #include <hive/chain/util/type_registrar_definition.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/account_object.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
 
 #include <hive/protocol/hive_operations.hpp>
 #include <hive/protocol/hive_virtual_operations.hpp>
@@ -17,6 +18,7 @@ namespace hive { namespace chain {
 
 using hive::protocol::fill_collateralized_convert_request_operation;
 using hive::protocol::fill_convert_request_operation;
+using hive::protocol::convert_request_returned_operation;
 using hive::protocol::system_warning_operation;
 
 void initialize_core_indexes_05( database& db )
@@ -46,9 +48,11 @@ void database::process_conversions()
     account_id_type account;
     PIXA_asset transfer_to_account;
     operation vop;
+    PXS_asset pxs_to_return; //part of regular request that was not converted (since HF32)
   };
   std::vector< pending_record > pending_data;
   temp_PXS_balance pxs_balance;
+  temp_PXS_balance pxs_to_return_balance;
   temp_PIXA_balance pixa_balance;
   PIXA_asset pixa_to_issue( 0 );
 
@@ -64,17 +68,47 @@ void database::process_conversions()
 
     while( itr != request_by_date.end() && itr->get_conversion_date() <= now )
     {
-      PIXA_asset amount_to_issue = itr->get_convert_amount() * fhistory.current_median_history;
+      PXS_asset amount_to_burn = itr->get_convert_amount();
+      PIXA_asset amount_to_issue = amount_to_burn * fhistory.current_median_history;
+      PXS_asset amount_to_return( 0 );
       const auto& owner = get_account( itr->get_owner() );
+
+      if( has_hardfork( HIVE_HARDFORK_1_32_CONVERSION_LIMITS ) )
+      {
+        if( itr->get_max_payout().amount.value == 0 || is_restricted( owner, blacklist_type::transfer ) )
+        {
+          //requested before the hardfork (such a request has no max_payout), or the account was put on the transfer
+          //blacklist of the witnesses in the meantime
+          amount_to_return = amount_to_burn;
+          amount_to_burn = PXS_asset( 0 );
+          amount_to_issue = PIXA_asset( 0 );
+        }
+        else if( amount_to_issue > itr->get_max_payout() )
+        {
+          //PIXA lost value since the request, so just a part of PXS is enough to pay all it was measured at;
+          //that part is rounded up, so the PXS that are burned are always worth at least the PIXA that are issued
+          amount_to_issue = itr->get_max_payout();
+          PXS_asset needed = amount_to_issue * fhistory.current_median_history;
+          if( needed * fhistory.current_median_history < amount_to_issue )
+            needed.amount += 1;
+          if( needed < amount_to_burn )
+          {
+            amount_to_return = amount_to_burn - needed;
+            amount_to_burn = needed;
+          }
+        }
+      }
 
       pending_data.emplace_back( itr->get_owner(), amount_to_issue,
         fill_convert_request_operation( owner.get_name(), itr->get_request_id(),
-        itr->get_convert_amount(), amount_to_issue ) );
+        amount_to_burn, amount_to_issue ) );
+      pending_data.back().pxs_to_return = amount_to_return;
 
       pixa_to_issue += amount_to_issue;
 
       modify( *itr, [&]( convert_request_object& request )
       {
+        request.access_amount().transfer_to( pxs_to_return_balance, amount_to_return );
         request.access_amount().transfer_to( pxs_balance );
       } );
       remove( *itr );
@@ -170,8 +204,18 @@ void database::process_conversions()
   {
     const auto& owner = get_account( pending_data[i].account );
     const auto& amount = pending_data[i].transfer_to_account;
-    adjust_balance( owner, pixa_balance, amount );
-    push_virtual_operation( *this, pending_data[i].vop );
+    const auto& returned = pending_data[i].pxs_to_return;
+    const auto& vop = pending_data[i].vop.get< fill_convert_request_operation >();
+    if( vop.amount_in.amount > 0 || returned.amount == 0 )
+    {
+      adjust_balance( owner, pixa_balance, amount );
+      push_virtual_operation( *this, pending_data[i].vop );
+    }
+    if( returned.amount > 0 )
+    {
+      adjust_balance( owner, pxs_to_return_balance, returned );
+      push_virtual_operation( *this, convert_request_returned_operation( owner.get_name(), vop.requestid, returned ) );
+    }
     ++i;
   }
   //collateralized requests

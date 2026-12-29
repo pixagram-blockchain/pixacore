@@ -15,6 +15,8 @@ void initialize_core_indexes_10( database& db ); // NFT (HF31), database_nft.cpp
 void initialize_core_indexes_11( database& db );
 void initialize_core_indexes_12( database& db );
 void initialize_core_indexes_13( database& db );
+void initialize_core_indexes_14( database& db ); // conversion power (HF32), database_conversion_power.cpp
+void initialize_core_indexes_15( database& db ); // blacklists of the witnesses (HF32), database_blacklist.cpp
 
 void initialize_core_indexes( database& db )
 {
@@ -31,6 +33,8 @@ void initialize_core_indexes( database& db )
   initialize_core_indexes_11( db );
   initialize_core_indexes_12( db );
   initialize_core_indexes_13( db );
+  initialize_core_indexes_14( db );
+  initialize_core_indexes_15( db );
 }
 
 index_info::index_info() {}

@@ -123,7 +123,9 @@ namespace hive { namespace protocol {
         proxy_cleared_operation, //last_regular + 42
         declined_voting_rights_operation, //last_regular + 43
         nft_sold_operation, //last_regular + 44
-        nft_royalty_operation //last_regular + 45
+        nft_royalty_operation, //last_regular + 45
+        convert_request_returned_operation, //last_regular + 46
+        account_restriction_changed_operation //last_regular + 47
 
 #endif // HIVE_PROTOCOL_SKIP_VOPS
       > operation;

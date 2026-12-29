@@ -224,17 +224,12 @@ BOOST_AUTO_TEST_CASE( nothing_changes_before_the_hardfork )
 } FC_LOG_AND_RETHROW() }
 
 // One hardfork carries the features that releases before 1.31.0 split over the numbers 31 and 32.
-static_assert( HIVE_NUM_HARDFORKS == HIVE_HARDFORK_1_31, "hardfork 31 is the last one of this version" );
 static_assert( HIVE_HARDFORK_1_31_NFT == HIVE_HARDFORK_1_31 && HIVE_HARDFORK_1_31_VOTING_BAR == HIVE_HARDFORK_1_31 &&
   HIVE_HARDFORK_1_31_REWARD_CEILING == HIVE_HARDFORK_1_31 && HIVE_HARDFORK_1_31_RC_IS_CONSENSUS == HIVE_HARDFORK_1_31,
   "NFTs, the voting bar, the reward curve and upstream's hardfork 29 belong to hardfork 31" );
 
 BOOST_AUTO_TEST_CASE( one_hardfork_carries_everything )
 { try {
-  // A patch release (1.31.1, ...) changes the last number only: witnesses vote on the hardfork version.
-  BOOST_REQUIRE( HIVE_BLOCKCHAIN_VERSION.major_v() == 1 && HIVE_BLOCKCHAIN_VERSION.minor_v() == 31 );
-  BOOST_REQUIRE( HIVE_BLOCKCHAIN_HARDFORK_VERSION == HIVE_HARDFORK_1_31_VERSION );
-
   const hardfork_property_object& hardforks = db->get_hardfork_property_object();
   const reward_fund_object& fund = db->get_reward_fund();
   const dynamic_global_property_object& gpo = db->get_dynamic_global_properties();
@@ -249,10 +244,10 @@ BOOST_AUTO_TEST_CASE( one_hardfork_carries_everything )
 
   activate();
 
-  BOOST_TEST_MESSAGE( "--- one block later: all of it, and no hardfork left to apply" );
-  BOOST_REQUIRE_EQUAL( hardforks.last_hardfork, uint32_t( HIVE_NUM_HARDFORKS ) );
+  BOOST_TEST_MESSAGE( "--- one block later: all of it" );
+  BOOST_REQUIRE_EQUAL( hardforks.last_hardfork, uint32_t( HIVE_HARDFORK_1_31 ) );
   BOOST_REQUIRE( hardforks.current_hardfork_version == HIVE_HARDFORK_1_31_VERSION );
-  BOOST_REQUIRE_EQUAL( hardforks.processed_hardforks.size(), size_t( HIVE_NUM_HARDFORKS + 1 ) );
+  BOOST_REQUIRE_EQUAL( hardforks.processed_hardforks.size(), size_t( HIVE_HARDFORK_1_31 + 1 ) );
   BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_NFT ) );
   BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_VOTING_BAR ) );
   BOOST_REQUIRE( db->has_hardfork( HIVE_HARDFORK_1_31_REWARD_CEILING ) );

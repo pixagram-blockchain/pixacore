@@ -95,6 +95,9 @@ struct state_object_size_info
   const int64_t nft_mint_base_size; //the NFT; its license is kept as a hash, whatever the length of the text
   const int64_t nft_mint_char_size; //multiply by length of permlink
   const int64_t nft_edition_size; //one copy, created when first offered, given or sold from the reserve
+
+  // blacklists of witnesses (HF32)
+  const int64_t witness_blacklist_name_size; //multiply by number of names added in witness_set_properties_operation
 };
 
 struct operation_exec_info
@@ -140,6 +143,7 @@ struct operation_exec_info
   const int64_t feed_publish_time;
   const int64_t limit_order_cancel_time;
   const int64_t witness_set_properties_time;
+  const int64_t witness_blacklist_name_time; //multiply by number of names added and removed (HF32)
   const int64_t create_proposal_time;
   const int64_t update_proposal_time;
   const int64_t update_proposal_votes_time;
@@ -207,6 +211,7 @@ FC_REFLECT( hive::chain::state_object_size_info,
   ( nft_mint_base_size )
   ( nft_mint_char_size )
   ( nft_edition_size )
+  ( witness_blacklist_name_size )
   )
 
 FC_REFLECT( hive::chain::operation_exec_info,
@@ -249,6 +254,7 @@ FC_REFLECT( hive::chain::operation_exec_info,
   ( feed_publish_time )
   ( limit_order_cancel_time )
   ( witness_set_properties_time )
+  ( witness_blacklist_name_time )
   ( create_proposal_time )
   ( update_proposal_time )
   ( update_proposal_votes_time )

@@ -95,6 +95,8 @@ import "proxy_cleared.proto";
 import "declined_voting_rights.proto";
 import "nft_sold.proto";
 import "nft_royalty.proto";
+import "convert_request_returned.proto";
+import "account_restriction_changed.proto";
 
 package hive.protocol.buffers;
 
@@ -198,5 +200,7 @@ message operation {
         declined_voting_rights declined_voting_rights_operation = 142 [json_name = "declined_voting_rights_operation"];
         nft_sold nft_sold_operation = 143 [json_name = "nft_sold_operation"];
         nft_royalty nft_royalty_operation = 144 [json_name = "nft_royalty_operation"];
+        convert_request_returned convert_request_returned_operation = 145 [json_name = "convert_request_returned_operation"];
+        account_restriction_changed account_restriction_changed_operation = 146 [json_name = "account_restriction_changed_operation"];
     }
 }

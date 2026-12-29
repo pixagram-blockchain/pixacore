@@ -155,6 +155,7 @@ struct api_convert_request_object
   uint32_t                requestid;
   asset                   amount;
   time_point_sec          conversion_date;
+  fc::optional< asset >   max_payout; //the most PIXA it can pay, the rest of the amount comes back (none before HF32)
 };
 
 struct api_collateralized_convert_request_object
@@ -283,6 +284,13 @@ struct api_commment_cashout_info
   bool           was_voted_on = false;
 };
 
+/// Conversion power that comes back at given time (HF32).
+struct api_conversion_power_return
+{
+  time_point_sec time;
+  asset          amount;
+};
+
 struct api_account_object
 {
   api_account_object( const account_object& a, const database& db, const metadata::metadata_plugin* metadata_plugin, bool delayed_votes_active );
@@ -369,6 +377,14 @@ struct api_account_object
 
   fc::optional< vector< delayed_votes_data > >  delayed_votes;
   time_point_sec governance_vote_expiration_ts;
+
+  // HF32: value in PIXA that the account can convert in seven days (conversion of PXS to PIXA uses twice its value)
+  asset             conversion_power_limit;
+  asset             conversion_power_used;
+  vector< api_conversion_power_return > conversion_power_returns; //when used power comes back, the oldest first
+  // HF32: tells if the account is on a blacklist of enough witnesses
+  bool              transfer_restricted = false;
+  bool              vote_restricted = false;
 };
 
 struct api_owner_authority_history_object
@@ -452,6 +468,20 @@ struct api_witness_object
   hardfork_version  hardfork_version_vote;
   time_point_sec    hardfork_time_vote;
   int64_t           available_witness_account_subsidies = 0;
+
+  uint16_t                transfer_blacklist_size = 0; //number of names on the blacklists of the witness (HF32)
+  uint16_t                vote_blacklist_size = 0;
+};
+
+/// What the witnesses say about an account on one of their blacklists (HF32).
+struct api_account_restriction_object
+{
+  account_name_type           account;
+  string                      blacklist; //"transfer" or "vote"
+  bool                        restricted = false;
+  uint16_t                    count = 0; //number of counting witnesses that name the account
+  fc::optional< time_point_sec > ends; //only when there are not enough of them because the counting witnesses changed
+  vector< account_name_type > witnesses; //the counting witnesses that name the account
 };
 
 // only filled parts that are different between active and future wso
@@ -724,7 +754,7 @@ FC_REFLECT( hive::plugins::database_api::api_vesting_delegation_expiration_objec
         )
 
 FC_REFLECT( hive::plugins::database_api::api_convert_request_object,
-          (id)(owner)(requestid)(amount)(conversion_date)
+          (id)(owner)(requestid)(amount)(conversion_date)(max_payout)
         )
 
 FC_REFLECT( hive::plugins::database_api::api_collateralized_convert_request_object,
@@ -757,6 +787,10 @@ FC_REFLECT( hive::plugins::database_api::api_change_recovery_account_request_obj
           (id)(account_to_recover)(recovery_account)(effective_on)
         )
 
+FC_REFLECT( hive::plugins::database_api::api_conversion_power_return,
+          (time)(amount)
+        )
+
 FC_REFLECT( hive::plugins::database_api::api_account_object,
           (id)(name)(owner)(active)(posting)(memo_key)(json_metadata)(posting_json_metadata)(proxy)(previous_owner_update)(last_owner_update)(last_account_update)
           (created)(mined)
@@ -776,6 +810,8 @@ FC_REFLECT( hive::plugins::database_api::api_account_object,
           (is_smt)
           (delayed_votes)
           (governance_vote_expiration_ts)
+          (conversion_power_limit)(conversion_power_used)(conversion_power_returns)
+          (transfer_restricted)(vote_restricted)
         )
 
 FC_REFLECT( hive::plugins::database_api::api_owner_authority_history_object,
@@ -823,6 +859,11 @@ FC_REFLECT( hive::plugins::database_api::api_witness_object,
           (running_version)
           (hardfork_version_vote)(hardfork_time_vote)
           (available_witness_account_subsidies)
+          (transfer_blacklist_size)(vote_blacklist_size)
+        )
+
+FC_REFLECT( hive::plugins::database_api::api_account_restriction_object,
+          (account)(blacklist)(restricted)(count)(ends)(witnesses)
         )
 
 FC_REFLECT( hive::plugins::database_api::future_chain_properties,

@@ -358,6 +358,20 @@ struct get_impacted_account_visitor
       _owner_impacted->insert( op.owner );
   }
 
+  void operator()( const convert_request_returned_operation& op )
+  {
+    _impacted.insert( op.owner );
+    if( _owner_impacted )
+      _owner_impacted->insert( op.owner );
+  }
+
+  void operator()( const account_restriction_changed_operation& op )
+  {
+    _impacted.insert( op.account );
+    if( _owner_impacted )
+      _owner_impacted->insert( op.account );
+  }
+
   void operator()( const fill_collateralized_convert_request_operation& op )
   {
     _impacted.insert( op.owner );
@@ -914,6 +928,11 @@ struct impacted_balance_collector
   void operator()(const fill_convert_request_operation& o)
   {
     emplace_back(o.owner, o.amount_out.to_asset());
+  }
+
+  void operator()(const convert_request_returned_operation& o)
+  {
+    emplace_back(o.owner, o.amount.to_asset());
   }
 
   void operator()(const fill_collateralized_convert_request_operation& o)

@@ -3,6 +3,7 @@
 #include <hive/chain/notifications.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/feed_history_object.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
 
 namespace hive { namespace chain {
 
@@ -96,8 +97,9 @@ uint64_t dhf_processor::calculate_votes( uint32_t pid )
   {
     const auto& _voter = db.get_account( found->voter );
 
-    //If _voter has set proxy, then his votes aren't taken into consideration
-    if( !_voter.has_proxy() )
+    //If _voter has set proxy, then his votes aren't taken into consideration; the same applies to votes (own and
+    //proxied ones) of an account that is on the vote blacklist of the witnesses
+    if( !_voter.has_proxy() && !db.is_restricted( _voter, blacklist_type::vote ) )
     {
       auto sum = _voter.get_governance_vote_power();
       ret += sum.value;
@@ -180,6 +182,22 @@ void dhf_processor::transfer_payments( const time_point_sec& head_time, PXS_asse
     db.adjust_balance( receiver_account, transfer, payment );
   };
 
+  //HF32: every payment is cut like PXS paid to authors, in full up to PIXA_PXS_START_PERCENT_HF32 of debt ratio and
+  //nothing from PIXA_PXS_STOP_PERCENT_HF32. The part that is not paid stays in the treasury and is not paid later.
+  const bool reduce_payments = db.has_hardfork( HIVE_HARDFORK_1_32_CONVERSION_LIMITS );
+  const uint16_t payment_rate = reduce_payments ? db.get_dynamic_global_properties().get_pxs_print_rate() : HIVE_100_PERCENT;
+  auto pay = [&]( const proposal_object& _item, const PXS_asset& payment )
+  {
+    if( !reduce_payments )
+    {
+      processing( _item, payment );
+      return;
+    }
+    const PXS_asset reduced( fc::uint128_to_int64( ( uint128_t( payment.amount.value ) * payment_rate ) / HIVE_100_PERCENT ) );
+    if( reduced.amount.value > 0 )
+      processing( _item, reduced );
+  };
+
   for( auto& item : proposals )
   {
     const proposal_object& _item = item;
@@ -218,12 +236,12 @@ void dhf_processor::transfer_payments( const time_point_sec& head_time, PXS_asse
 
     if( period_pay >= maintenance_budget_limit )
     {
-      processing( _item, maintenance_budget_limit );
+      pay( _item, maintenance_budget_limit );
       break;
     }
     else
     {
-      processing( _item, period_pay );
+      pay( _item, period_pay );
       maintenance_budget_limit -= period_pay;
     }
   }

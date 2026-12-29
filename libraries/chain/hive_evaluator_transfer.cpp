@@ -8,6 +8,7 @@
 #include <hive/chain/database_virtual_operations.hpp>
 #include <hive/chain/rc/rc_utility.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
 #include <hive/chain/detail/state/convert_request_object_multiindex.hpp>
 #include <hive/chain/detail/state/collateralized_convert_request_object_multiindex.hpp>
 #include <hive/chain/detail/state/feed_history_object.hpp>
@@ -136,6 +137,9 @@ void escrow_approve_evaluator::do_apply( const escrow_approve_operation& o )
 
     bool reject_escrow = !o.approve;
 
+    HIVE_CHAIN_PERMISSION_ASSERT( ( reject_escrow || !_db.is_restricted( o.from, blacklist_type::transfer ) ) && "escrow_approve_restricted", o.from,
+      "Escrow opened by ${subject} can't be approved: the account is on the transfer blacklist of the witnesses." );
+
     if( o.who == o.to )
     {
       HIVE_CHAIN_STATE_ASSERT( !escrow.is_to_approved(), o.to, "Account 'to' (${t}) has already approved the escrow.", ("t", o.to) );
@@ -218,6 +222,8 @@ void escrow_release_evaluator::do_apply( const escrow_release_operation& o )
     HIVE_CHAIN_STATE_ASSERT( e.get_agent() == o.agent && "release", o.agent, "Operation 'agent' (${a}) does not match escrow 'agent' (${e}).", ("o", o.agent)("e", e.get_agent()) );
     HIVE_CHAIN_PERMISSION_ASSERT( o.receiver == e.get_from() || o.receiver == e.get_to(), o.receiver, "Funds must be released to 'from' (${f}) or 'to' (${t})", ("f", e.get_from())("t", e.get_to()) );
     HIVE_CHAIN_STATE_ASSERT( e.is_approved() && "Funds cannot be released prior to escrow approval.", o.from, "Escrow for '${subject}' is not approved." );
+    HIVE_CHAIN_PERMISSION_ASSERT( ( o.receiver == e.get_from() || !_db.is_restricted( from_account, blacklist_type::transfer ) ) && "escrow_release_restricted", o.from,
+      "Escrow opened by ${subject} can only be released back to it: the account is on the transfer blacklist of the witnesses." );
 
     // If there is a dispute regardless of expiration, the agent can release funds to either party
     if( e.is_disputed() )
@@ -542,12 +548,22 @@ void convert_evaluator::do_apply( const convert_operation& o )
   const auto& exchange_rate = _db.get_pxs_price();
   validate_price_feed_available( exchange_rate, "convert PXS" );
 
+  // HF32: the conversion is measured in PIXA at the current official price. That value uses the weekly conversion power
+  // of the account and it is the most that is going to be paid, even if the price of PIXA falls in the meantime.
+  PIXA_asset max_payout( 0 );
+  if( _db.has_hardfork( HIVE_HARDFORK_1_32_CONVERSION_LIMITS ) )
+  {
+    max_payout = o_amount * exchange_rate;
+    HIVE_CHAIN_ASSET_ASSERT( max_payout.amount > 0 && "convert_value", o_amount, "Amount ${subject} is too low - conversion gives no PIXA" );
+    _db.use_conversion_power( owner, PIXA_asset( max_payout.amount * PIXA_HF32_CONVERSION_OUT_COST ) );
+  }
+
   auto hive_conversion_delay = HIVE_CONVERSION_DELAY_PRE_HF_16;
   if( _db.has_hardfork( HIVE_HARDFORK_0_16__551) )
     hive_conversion_delay = HIVE_CONVERSION_DELAY;
 
   _db.create<convert_request_object>( owner, std::move( convert_amount ),
-    _db.head_block_time() + hive_conversion_delay, o.requestid );
+    _db.head_block_time() + hive_conversion_delay, o.requestid, max_payout );
 }
 
 void collateralized_convert_evaluator::do_apply( const collateralized_convert_operation& o )
@@ -591,7 +607,27 @@ void collateralized_convert_evaluator::do_apply( const collateralized_convert_op
   _db.adjust_balance( owner, converted, converted.as_asset() );
 
   uint16_t percent_pxs = _db.calculate_PXS_percent();
-  HIVE_CHAIN_LIMIT_ASSERT( percent_pxs <= dgpo.get_pxs_stop_percent(), percent_pxs, "Creation of new ${pxs} violates global limit.", ( "pxs", converted_amount ) );
+  if( _db.has_hardfork( HIVE_HARDFORK_1_32_CONVERSION_LIMITS ) )
+  {
+    HIVE_CHAIN_LIMIT_ASSERT( percent_pxs < dgpo.get_pxs_stop_percent() && "collateralized_convert_debt_ratio", percent_pxs,
+      "Creation of new ${pxs} would bring the debt ratio to its limit.", ( "pxs", converted_amount ) );
+
+    // Both limits below use the price of this conversion. PXS held by the account already include the new ones.
+    const PIXA_asset converted_value = converted_amount * fhistory.current_min_history;
+    HIVE_CHAIN_ASSET_ASSERT( converted_value.amount > 0 && "collateralized_convert_value", converted_amount, "Amount of collateral too low - PXS have no value" );
+    _db.use_conversion_power( owner, converted_value );
+
+    const PXS_asset held_pxs = owner.get_pxs_balance() + owner.get_pxs_savings() + owner.get_pxs_rewards();
+    const PIXA_asset held_value = held_pxs * fhistory.current_min_history;
+    const PIXA_asset stake_value = owner.get_vesting() * dgpo.get_vesting_share_price(); // leased out PXP included, leased in not
+    HIVE_CHAIN_LIMIT_ASSERT( stake_value > held_value && "collateralized_convert_stake", o.owner,
+      "PXP of ${subject} have to be worth more than PXS it holds after the conversion. PXP: ${stake_value}, PXS: ${held_value}.",
+      ( stake_value )( held_value ) );
+  }
+  else
+  {
+    HIVE_CHAIN_LIMIT_ASSERT( percent_pxs <= dgpo.get_pxs_stop_percent(), percent_pxs, "Creation of new ${pxs} violates global limit.", ( "pxs", converted_amount ) );
+  }
 
   _db.create<collateralized_convert_request_object>( owner, std::move( collateral ), converted_amount,
     _db.head_block_time() + HIVE_COLLATERALIZED_CONVERSION_DELAY, o.requestid );
@@ -887,6 +923,7 @@ void delegate_vesting_shares_evaluator::do_apply( const delegate_vesting_shares_
       ( "acc", op.delegator )( "r", op_vesting_shares )( "a", available_downvote_shares ) );
     HIVE_CHAIN_LIMIT_ASSERT( op_vesting_shares >= min_delegation && "Minimum not reached", op_vesting_shares, "Account must delegate a minimum of ${v}", ( "v", min_delegation ) );
 
+    _db.move_used_conversion_power( delegator, &delegatee, op_vesting_shares );
     _db.create< vesting_delegation_object >( delegator, delegatee, op_vesting_shares, now );
 
     _db.modify( delegator, [&]( account_object& a )
@@ -928,6 +965,7 @@ void delegate_vesting_shares_evaluator::do_apply( const delegate_vesting_shares_
     HIVE_CHAIN_BALANCE_ASSERT( available_downvote_shares >= delta, op.delegator, "Account ${acc} does not have enough downvote mana to delegate. required: ${r} available: ${a}",
       ( "acc", op.delegator )( "r", delta )( "a", available_downvote_shares ) );
 
+    _db.move_used_conversion_power( delegator, &delegatee, delta );
     _db.modify( delegator, [&]( account_object& a )
     {
       a.access_delegated_vesting() += delta;
@@ -976,6 +1014,7 @@ void delegate_vesting_shares_evaluator::do_apply( const delegate_vesting_shares_
       HIVE_CHAIN_STATE_ASSERT( delegation->get_vesting().amount > 0, op.delegator, "Delegation would set vesting_shares to zero, but it is already zero" );
     }
 
+    _db.move_used_conversion_power( delegatee, nullptr, delta ); // see database_conversion_power.cpp
     _db.create< vesting_delegation_expiration_object >( delegator, delta,
       std::max( now + gpo.get_delegation_return_period(), delegation->get_min_delegation_time() ) );
 

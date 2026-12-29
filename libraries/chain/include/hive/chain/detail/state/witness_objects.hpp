@@ -160,6 +160,10 @@ public:
 
   int64_t           available_witness_account_subsidies = 0;
 
+  /// Number of names on both blacklists of this witness (HF32, see database_blacklist.cpp)
+  uint16_t          transfer_blacklist_size = 0;
+  uint16_t          vote_blacklist_size = 0;
+
   size_t get_dynamic_alloc() const
   {
     size_t size = 0;
@@ -255,6 +259,7 @@ FC_REFLECT( hive::chain::witness_object,
           (running_version)
           (hardfork_version_vote)(hardfork_time_vote)
           (available_witness_account_subsidies)
+          (transfer_blacklist_size)(vote_blacklist_size)
         )
 
 FC_REFLECT( hive::chain::witness_vote_object, (id)(witness)(account) )

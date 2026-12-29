@@ -90,6 +90,11 @@ enum object_type
   // HF31 (native NFTs) - appended so that no existing type id moves
   nft_object_type,
   nft_edition_object_type,
+  // HF32 (limits of conversions, blacklists of the witnesses)
+  conversion_power_object_type,
+  blacklist_entry_object_type,
+  account_restriction_object_type,
+  blacklist_witnesses_object_type,
 };
 
 class dynamic_global_property_object;
@@ -133,6 +138,11 @@ class rc_stats_object;
 class rc_expired_delegation_object;
 class nft_object;
 class nft_edition_object;
+class conversion_power_object;
+class blacklist_entry_object;
+class account_restriction_object;
+class blacklist_witnesses_object;
+enum class blacklist_type : uint8_t; // see detail/state/blacklist_objects.hpp
 
 typedef oid_ref< dynamic_global_property_object         > dynamic_global_property_id_type;
 typedef oid_ref< account_object                         > account_id_type;
@@ -176,6 +186,10 @@ typedef oid_ref< rc_stats_object                        > rc_stats_id_type;
 typedef oid_ref< rc_expired_delegation_object           > rc_expired_delegtion_id_type;
 typedef oid_ref< nft_object                             > nft_id_type;
 typedef oid_ref< nft_edition_object                     > nft_edition_id_type;
+typedef oid_ref< conversion_power_object                > conversion_power_id_type;
+typedef oid_ref< blacklist_entry_object                 > blacklist_entry_id_type;
+typedef oid_ref< account_restriction_object             > account_restriction_id_type;
+typedef oid_ref< blacklist_witnesses_object             > blacklist_witnesses_id_type;
 
 } } //hive::chain
 
@@ -321,6 +335,10 @@ FC_REFLECT_ENUM( hive::chain::object_type,
             (rc_expired_delegation_object_type)
             (nft_object_type)
             (nft_edition_object_type)
+            (conversion_power_object_type)
+            (blacklist_entry_object_type)
+            (account_restriction_object_type)
+            (blacklist_witnesses_object_type)
           )
 
 FC_REFLECT_TYPENAME( hive::chain::shared_string )

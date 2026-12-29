@@ -8,7 +8,8 @@
 
 condenser_api_reversible_fixture::condenser_api_reversible_fixture()
 {
-    db->set_hardfork( HIVE_NUM_HARDFORKS );
+    // the scenarios convert PIXA of accounts without PXP, which hardfork 32 refuses
+    db->set_hardfork( HIVE_HARDFORK_1_31 );
     set_account_creation_fee( PIXA_asset( 3000 ) ); //3.000 PIXA, same as mainnet
     generate_block();
 

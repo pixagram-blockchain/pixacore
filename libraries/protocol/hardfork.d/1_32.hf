@@ -1,0 +1,38 @@
+#ifndef HIVE_HARDFORK_1_32
+#define HIVE_HARDFORK_1_32 32
+
+// Pixagram hardfork 32: limits of conversions between PXS and PIXA, and blacklists of the witnesses,
+// activated together.
+//
+// Conversions. In any seven days an account converts at most 5% of the value of its PXP out of PXS, or 10%
+// into PXS, or a mix. convert_operation never pays more PIXA than were measured at the request; PXS that are
+// not needed come back. collateralized_convert_operation also requires that the PXP of the account stay worth
+// more than the PXS it holds, and that the debt ratio stay under 15%. The payout of PXS to authors and the
+// payments of proposals shrink from a debt ratio of 10% and stop at 15%. convert_operation requests
+// that wait at the hardfork are not paid either: their PXS come back at the end of the usual 3.5 days
+// (convert_request_returned_operation), not at once, because no account can be on a blacklist yet in that
+// block. Waiting collateralized requests finish normally. See config.hpp and database_conversion_power.cpp.
+//
+// Blacklists. A witness names accounts on two blacklists of its own with four new properties of
+// witness_set_properties_operation: transfer_blacklist_add, transfer_blacklist_remove, vote_blacklist_add and
+// vote_blacklist_remove (each is a packed set of account names). While 17 of the 21 counting witnesses name
+// an account on the transfer blacklist, no value leaves the account; on the vote blacklist, the account can't
+// vote. See config.hpp and database_blacklist.cpp.
+//
+// Far-future default for chains that set their own schedule and leave this hardfork out.
+// 4102444800 = 2100-01-01T00:00:00Z
+#define HIVE_HARDFORK_1_32_DEFAULT_TIME 4102444800L
+
+#ifdef USE_ALTERNATE_CHAIN_ID
+#define HIVE_HARDFORK_1_32_TIME (hive::protocol::testnet_blockchain_configuration::configuration_data.get_hf_time(HIVE_HARDFORK_1_32, HIVE_HARDFORK_1_32_DEFAULT_TIME))
+#else
+#define HIVE_HARDFORK_1_32_TIME 1798718400 // Thursday, 31 December 2026 12:00:00 UTC
+#endif
+
+#define HIVE_HARDFORK_1_32_VERSION hive::protocol::hardfork_version( 1, 32 )
+
+// weekly conversion power, ceiling of the PIXA paid for PXS, cap on the creation of PXS, debt ratio limits
+#define HIVE_HARDFORK_1_32_CONVERSION_LIMITS (HIVE_HARDFORK_1_32)
+// blacklists of the witnesses (witness_set_properties_operation)
+#define HIVE_HARDFORK_1_32_BLACKLISTS (HIVE_HARDFORK_1_32)
+#endif

@@ -10,6 +10,7 @@
 #define DATABASE_API_DEFAULT_QUERY_LIMIT 0
 #define DATABASE_API_SINGLE_QUERY_LIMIT 1000
 #define DATABASE_API_NFT_FIND_LIMIT 100 // NFT ids per find_nfts call
+#define DATABASE_API_RESTRICTIONS_FIND_LIMIT 100 // accounts per find_account_restrictions call
 
 namespace hive { namespace plugins { namespace database_api {
 
@@ -572,6 +573,50 @@ struct list_nft_editions_return
 };
 
 
+/* Blacklists of the witnesses (HF32). The name of a blacklist is always "transfer" or "vote". */
+
+typedef void_type get_blacklist_witnesses_args;
+
+struct get_blacklist_witnesses_return
+{
+  vector< account_name_type > witnesses; //the witnesses whose lists count in this round, by votes
+  uint16_t                    required = 0; //number of them that have to name an account to restrict it
+};
+
+struct list_witness_blacklist_args
+{
+  account_name_type witness;
+  string            blacklist;
+  account_name_type start; //last account of the previous page (it is returned again) or empty
+  uint32_t          limit = 0;
+};
+
+struct list_witness_blacklist_return
+{
+  vector< account_name_type > accounts; //in order of creation of the accounts
+};
+
+struct find_account_restrictions_args
+{
+  vector< account_name_type > accounts; //at most DATABASE_API_RESTRICTIONS_FIND_LIMIT
+};
+
+struct find_account_restrictions_return
+{
+  vector< api_account_restriction_object > restrictions; //none for an account that no counting witness names
+};
+
+/// All accounts that are restricted or that at least one counting witness names.
+struct list_account_restrictions_args
+{
+  string            blacklist;
+  account_name_type start; //last account of the previous page (it is returned again) or empty
+  uint32_t          limit = 0;
+};
+
+typedef find_account_restrictions_return list_account_restrictions_return;
+
+
 /* Transactions */
 
 struct get_transaction_hex_args
@@ -889,6 +934,24 @@ FC_REFLECT( hive::plugins::database_api::list_nfts_return,
 
 FC_REFLECT( hive::plugins::database_api::list_nft_editions_return,
   (editions) )
+
+FC_REFLECT( hive::plugins::database_api::get_blacklist_witnesses_return,
+  (witnesses)(required) )
+
+FC_REFLECT( hive::plugins::database_api::list_witness_blacklist_args,
+  (witness)(blacklist)(start)(limit) )
+
+FC_REFLECT( hive::plugins::database_api::list_witness_blacklist_return,
+  (accounts) )
+
+FC_REFLECT( hive::plugins::database_api::find_account_restrictions_args,
+  (accounts) )
+
+FC_REFLECT( hive::plugins::database_api::find_account_restrictions_return,
+  (restrictions) )
+
+FC_REFLECT( hive::plugins::database_api::list_account_restrictions_args,
+  (blacklist)(start)(limit) )
 
 FC_REFLECT( hive::plugins::database_api::get_transaction_hex_args,
   (trx) )

@@ -2,6 +2,7 @@
 #include <hive/chain/detail/state/liquidity_reward_balance_object_multiindex.hpp>
 #include <hive/chain/detail/state/withdraw_vesting_route_object_multiindex.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 
 #include <hive/chain/database_virtual_operations.hpp>
@@ -227,9 +228,13 @@ void database::process_vesting_withdrawals()
       }
     };
 
-    // Do two passes, the first for VESTS, the second for PIXA. Try to maintain as much accuracy for VESTS as possible.
-    process_routing( true/*auto_vest_mode*/ );
-    process_routing( false/*auto_vest_mode*/ );
+    // Routes of an account on the transfer blacklist of the witnesses are ignored, everything goes to the account.
+    if( !is_restricted( from_account, blacklist_type::transfer ) )
+    {
+      // Do two passes, the first for VESTS, the second for PIXA. Try to maintain as much accuracy for VESTS as possible.
+      process_routing( true/*auto_vest_mode*/ );
+      process_routing( false/*auto_vest_mode*/ );
+    }
 
     // all vests remaining on power_down_balance are to be handled like implicit vesting route
     // with auto_vest == false and from_account == to_account

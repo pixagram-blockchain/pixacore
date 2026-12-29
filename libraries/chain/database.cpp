@@ -11,6 +11,7 @@
 #include <hive/chain/notifications.hpp>
 
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
+#include <hive/chain/blacklist_guard.hpp>
 #include <hive/chain/detail/state/block_summary_object_multiindex.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/witness_objects.hpp>
@@ -2412,8 +2413,10 @@ void database::_apply_block( const std::shared_ptr<full_block_type>& full_block,
   clear_expired_transactions();
   clear_expired_orders();
   clear_expired_delegations();
+  clear_expired_conversion_power();
 
   update_witness_schedule(*this);
+  process_blacklists();
 
   update_median_feed();
   update_virtual_supply(); //accommodate potentially new price
@@ -2828,7 +2831,8 @@ namespace {
     return false;
   }
 
-  void assert_pixa_ico_operation_allowed( const operation& op )
+  // Accounts that have to sign given operation
+  struct operation_signers
   {
     flat_set< account_name_type > active;
     flat_set< account_name_type > owner;
@@ -2836,7 +2840,28 @@ namespace {
     flat_set< account_name_type > witness;
     vector< authority > other;
 
-    hive::protocol::operation_get_required_authorities( op, active, owner, posting, witness, other );
+    operation_signers( const operation& op )
+    {
+      hive::protocol::operation_get_required_authorities( op, active, owner, posting, witness, other );
+    }
+
+    flat_set< account_name_type > get_all_names() const
+    {
+      flat_set< account_name_type > names( active );
+      names.insert( owner.begin(), owner.end() );
+      names.insert( posting.begin(), posting.end() );
+      names.insert( witness.begin(), witness.end() );
+      return names;
+    }
+  };
+
+  void assert_pixa_ico_operation_allowed( const operation& op, const operation_signers& signers )
+  {
+    const auto& active = signers.active;
+    const auto& owner = signers.owner;
+    const auto& posting = signers.posting;
+    const auto& witness = signers.witness;
+    const auto& other = signers.other;
 
     if( !has_pixa_ico_authority( active ) &&
         !has_pixa_ico_authority( owner ) &&
@@ -2876,7 +2901,10 @@ void database_impl::apply_operation(const operation& op)
     _self._benchmark_dumper.begin();
   }
 
-  assert_pixa_ico_operation_allowed( op );
+  const operation_signers signers( op );
+  assert_pixa_ico_operation_allowed( op, signers );
+  if( _self.has_restrictions() )
+    check_restrictions( _self, op, signers.get_all_names() );
 
   if( _self.has_hardfork( HIVE_HARDFORK_0_20 ) )
     _self.rc().handle_operation_discount< operation >( op );

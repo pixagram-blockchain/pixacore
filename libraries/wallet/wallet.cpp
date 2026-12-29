@@ -1810,6 +1810,43 @@ wallet_signed_transaction wallet_api::update_witness(
   return { my->sign_transaction( tx, broadcast ) };
 }
 
+wallet_signed_transaction wallet_api::update_witness_blacklist(
+  const string& witness_name,
+  const string& blacklist,
+  const flat_set< account_name_type >& names_to_add,
+  const flat_set< account_name_type >& names_to_remove,
+  bool broadcast )
+{ try {
+  FC_ASSERT( !is_locked() );
+  my->require_online();
+  FC_ASSERT( blacklist == "transfer" || blacklist == "vote", "blacklist has to be \"transfer\" or \"vote\"" );
+  FC_ASSERT( !names_to_add.empty() || !names_to_remove.empty(), "No names given" );
+  FC_ASSERT( names_to_add.size() + names_to_remove.size() <= PIXA_HF32_BLACKLIST_MAX_NAMES_PER_OP,
+    "At most ${max} names can be changed at once", ( "max", PIXA_HF32_BLACKLIST_MAX_NAMES_PER_OP ) );
+
+  // before the hardfork the node would accept the names and ignore them
+  const hardfork_version hardfork = my->_remote_wallet_bridge_api->get_hardfork_version( {}, LOCK );
+  FC_ASSERT( hardfork >= HIVE_HARDFORK_1_32_VERSION, "Blacklists of the witnesses work since hardfork 32" );
+
+  const optional< database_api::api_witness_object > witness = my->get_witness( witness_name );
+  FC_ASSERT( witness.valid(), "Witness ${witness_name} does not exist", ( witness_name ) );
+  FC_ASSERT( witness->signing_key != public_key_type(), "Witness ${witness_name} has no block signing key", ( witness_name ) );
+
+  witness_set_properties_operation op;
+  op.owner = witness_name;
+  op.props[ "key" ] = fc::raw::pack_to_vector( witness->signing_key );
+  if( !names_to_add.empty() )
+    op.props[ blacklist + "_blacklist_add" ] = fc::raw::pack_to_vector( names_to_add );
+  if( !names_to_remove.empty() )
+    op.props[ blacklist + "_blacklist_remove" ] = fc::raw::pack_to_vector( names_to_remove );
+
+  signed_transaction tx;
+  tx.operations.push_back( op );
+  tx.validate();
+
+  return { my->sign_transaction( tx, broadcast ) };
+} FC_CAPTURE_AND_RETHROW( (witness_name)(blacklist)(names_to_add)(names_to_remove)(broadcast) ) }
+
 wallet_signed_transaction wallet_api::vote_for_witness(
   const string& voting_account,
   const string& witness_to_vote_for,

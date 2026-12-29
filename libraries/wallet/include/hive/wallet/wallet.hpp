@@ -745,6 +745,27 @@ class wallet_api
       const wallet_serializer_wrapper<legacy_chain_properties>& props,
       bool broadcast = false);
 
+    /** Change one of the two blacklists of a witness (hardfork 32).
+      *
+      * When 17 of the 21 counting witnesses name an account on their transfer blacklists, no value can leave that
+      * account. When they name it on their vote blacklists, it can't vote. The transaction is signed with the current
+      * block signing key of the witness, which has to be imported in this wallet.
+      *
+      * To add the same names for several witnesses, each of them can broadcast its own transaction.
+      *
+      * @param witness_name The name of the witness account.
+      * @param blacklist Which list to change: "transfer" or "vote".
+      * @param names_to_add Accounts to put on the list. An account that is already there is skipped.
+      * @param names_to_remove Accounts to take off the list. At most 400 names can be given together.
+      * @param broadcast true if you wish to broadcast the transaction.
+      */
+    wallet_signed_transaction update_witness_blacklist(
+      const string& witness_name,
+      const string& blacklist,
+      const flat_set< account_name_type >& names_to_add,
+      const flat_set< account_name_type >& names_to_remove,
+      bool broadcast = false);
+
     /** Set the governance voting proxy for an account.
       *
       * If a user does not wish to take an active part in governance voting,
@@ -1550,6 +1571,7 @@ FC_API( hive::wallet::wallet_api,
       (delegate_vesting_shares_and_transfer)
       (delegate_vesting_shares_and_transfer_nonblocking)
       (update_witness)
+      (update_witness_blacklist)
       (set_voting_proxy)
       (vote_for_witness)
       (transfer)

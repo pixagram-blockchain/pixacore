@@ -866,6 +866,47 @@ struct nft_royalty_operation : public virtual_operation
   asset             royalty; //(PXS) amount received by creator
 };
 
+/**
+  * Related to convert_operation.
+  * Generated when PXS that waited in a conversion request come back to their owner without being converted:
+  * - at the conversion date of a request made before hardfork 32 that was still waiting then,
+  * - when the owner is on the transfer blacklist at the moment of the conversion (whole amount),
+  * - when the price of PIXA fell since the request, so that a part of the PXS was enough to pay all PIXA
+  *   that were measured at the request; the part that was used is reported by fill_convert_request_operation
+  *   generated just before.
+  * @see fill_convert_request_operation
+  */
+struct convert_request_returned_operation : public virtual_operation
+{
+  convert_request_returned_operation() = default;
+  convert_request_returned_operation( const account_name_type& _owner, uint32_t _requestid, const PXS_asset& _amount )
+    : owner( _owner ), requestid( _requestid ), amount( _amount )
+  {}
+
+  account_name_type owner; //user that requested conversion (receiver of amount)
+  uint32_t          requestid = 0; //id of the request
+  PXS_asset         amount; //(PXS) part of the request that was not converted
+};
+
+/**
+  * Related to witness_set_properties_operation (transfer_blacklist_* and vote_blacklist_* properties).
+  * Generated when a restriction starts, that is, when PIXA_HF32_BLACKLIST_REQUIRED_WITNESSES of the counting
+  * witnesses name the account on the same blacklist, and when that restriction ends.
+  * When restriction of voting starts, all witness votes of the account are removed and its proxy is cleared
+  * (the latter is also reported with proxy_cleared_operation).
+  */
+struct account_restriction_changed_operation : public virtual_operation
+{
+  account_restriction_changed_operation() = default;
+  account_restriction_changed_operation( const account_name_type& _account, const string& _blacklist, bool _restricted )
+    : account( _account ), blacklist( _blacklist ), restricted( _restricted )
+  {}
+
+  account_name_type account; //account that is (or no longer is) restricted
+  string            blacklist; //"transfer" (no value leaves the account) or "vote" (account can't vote)
+  bool              restricted = false; //true when restriction starts, false when it ends
+};
+
 } } //hive::protocol
 
 FC_REFLECT( hive::protocol::fill_convert_request_operation, (owner)(requestid)(amount_in)(amount_out) )
@@ -913,3 +954,5 @@ FC_REFLECT( hive::protocol::proxy_cleared_operation, (account)(proxy) )
 FC_REFLECT( hive::protocol::declined_voting_rights_operation, (account) )
 FC_REFLECT( hive::protocol::nft_sold_operation, (seller)(buyer)(author)(permlink)(edition)(price)(royalty) )
 FC_REFLECT( hive::protocol::nft_royalty_operation, (creator)(seller)(buyer)(permlink)(edition)(royalty) )
+FC_REFLECT( hive::protocol::convert_request_returned_operation, (owner)(requestid)(amount) )
+FC_REFLECT( hive::protocol::account_restriction_changed_operation, (account)(blacklist)(restricted) )

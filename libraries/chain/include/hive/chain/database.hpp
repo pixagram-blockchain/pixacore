@@ -343,6 +343,41 @@ namespace chain {
       PXS_asset                 get_nft_mint_fee( uint16_t editions )const;
       /// @}
 
+      /// @name Weekly conversion power (HF32), defined in database_conversion_power.cpp
+      /// @{
+      /// Record of power used by the account. Null when it has not converted anything lately.
+      const conversion_power_object* find_conversion_power( const account_object& account )const;
+      /// Value (in PIXA) that given PXP allow to convert into PXS in seven days.
+      PIXA_asset                get_weekly_conversion_power( const VEST_asset& vests )const;
+      /// The same for current PXP of the account.
+      PIXA_asset                get_conversion_power_limit( const account_object& account )const;
+      /// Part of it that was already used. Conversion of PXS to PIXA uses PIXA_HF32_CONVERSION_OUT_COST times its value.
+      PIXA_asset                get_used_conversion_power( const account_object& account )const;
+      /// Uses given power, fails when there is not enough left.
+      void                      use_conversion_power( const account_object& account, const PIXA_asset& amount );
+      /// Has to be called before given PXP stop to be available to `from` because of a lease (`to` is the new user)
+      /// or its end (null): used power goes with them.
+      void                      move_used_conversion_power( const account_object& from, const account_object* to, const VEST_asset& vests );
+      /// @}
+
+      /// @name Blacklists of the witnesses (HF32), defined in database_blacklist.cpp
+      /// @{
+      /// Tells if there are enough counting witnesses that name the account on given list (or there were - see grace period).
+      bool                      is_restricted( const account_object& account, blacklist_type blacklist )const;
+      bool                      is_restricted( const account_name_type& account, blacklist_type blacklist )const;
+      /// Quick check that allows to skip looking for restrictions.
+      bool                      has_restrictions()const;
+      /// Null when no counting witness names the account and it is not restricted.
+      const account_restriction_object* find_account_restriction( const account_object& account, blacklist_type blacklist )const;
+      /// The witnesses whose lists count. Null before HF32.
+      const blacklist_witnesses_object* find_blacklist_witnesses()const;
+      /// Technical accounts can't be put on a list.
+      bool                      can_be_blacklisted( const account_name_type& account )const;
+      /// Changes a list of given witness, with immediate effect if that witness counts.
+      void                      update_witness_blacklist( const witness_object& witness, blacklist_type blacklist,
+                                  const flat_set< account_name_type >& names_to_add, const flat_set< account_name_type >& names_to_remove );
+      /// @}
+
       const dynamic_global_property_object&  get_dynamic_global_properties()const;
       uint32_t                               get_node_skip_flags()const;
       void                                   set_node_skip_flags( uint32_t skip_flags );
@@ -604,6 +639,13 @@ namespace chain {
       void process_comment_cashout();
       void process_funds();
       void process_conversions();
+      void clear_expired_conversion_power();
+      void process_blacklists();
+      void update_blacklist_witnesses();
+      time_point_sec get_restriction_end( const account_restriction_object& restriction )const;
+      void update_restriction( const account_restriction_object& restriction );
+      void start_restriction( const account_restriction_object& restriction );
+      void end_restriction( const account_restriction_object& restriction );
       void remove_pending_conversion_requests( const account_object& account );
       void get_convert_request_totals( PIXA_asset& total_pixa, PXS_asset& total_pxs, uint64_t& collateralized_count, uint64_t& convert_count ) const;
       void process_savings_withdraws();

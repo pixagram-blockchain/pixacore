@@ -215,11 +215,14 @@ struct count_operation_visitor
   const fc::time_point_sec _now;
   const bool _price_custom_data_by_length;
   const int64_t _delegation_return_hours;
+  const bool _price_blacklist_names;
 
   count_operation_visitor( const state_object_size_info& w, const operation_exec_info& e, const fc::time_point_sec now,
-    bool price_custom_data_by_length = false, uint32_t delegation_return_period = HIVE_DELEGATION_RETURN_PERIOD_HF20 )
+    bool price_custom_data_by_length = false, uint32_t delegation_return_period = HIVE_DELEGATION_RETURN_PERIOD_HF20,
+    bool price_blacklist_names = false )
     : _w(w), _e(e), _now(now), _price_custom_data_by_length(price_custom_data_by_length),
-      _delegation_return_hours( ( int64_t( delegation_return_period ) + 3600 - 1 ) / 3600 ) {} //rounded up to full hours
+      _delegation_return_hours( ( int64_t( delegation_return_period ) + 3600 - 1 ) / 3600 ), //rounded up to full hours
+      _price_blacklist_names( price_blacklist_names ) {}
 
   int64_t get_authority_dynamic_size( const authority& auth )const
   {
@@ -520,9 +523,34 @@ struct count_operation_visitor
     execution_time_count += _e.limit_order_cancel_time;
   }
 
-  void operator()( const witness_set_properties_operation& )const
+  // Number of names in a property that holds a packed set of account names. The evaluator has already checked it.
+  int64_t get_number_of_names( const witness_set_properties_operation& op, const char* property )const
+  {
+    auto itr = op.props.find( property );
+    if( itr == op.props.end() )
+      return 0;
+    try
+    {
+      fc::unsigned_int count;
+      fc::raw::unpack_from_vector( itr->second, count );
+      return count.value;
+    }
+    catch( const fc::exception& )
+    {
+      return 0;
+    }
+  }
+
+  void operator()( const witness_set_properties_operation& op )const
   {
     execution_time_count += _e.witness_set_properties_time;
+    if( _price_blacklist_names )
+    {
+      const int64_t added = get_number_of_names( op, "transfer_blacklist_add" ) + get_number_of_names( op, "vote_blacklist_add" );
+      const int64_t removed = get_number_of_names( op, "transfer_blacklist_remove" ) + get_number_of_names( op, "vote_blacklist_remove" );
+      state_bytes_count += _w.witness_blacklist_name_size * added;
+      execution_time_count += _e.witness_blacklist_name_time * ( added + removed );
+    }
   }
 
   void operator()( const create_proposal_operation& op ) const
@@ -666,10 +694,11 @@ void count_resources(
   count_resources_result& result,
   const fc::time_point_sec now,
   bool price_custom_data_by_length,
-  uint32_t delegation_return_period
+  uint32_t delegation_return_period,
+  bool price_blacklist_names
 )
 {
-  resource_credits::count_resources( tx, size, result, now, price_custom_data_by_length, delegation_return_period );
+  resource_credits::count_resources( tx, size, result, now, price_custom_data_by_length, delegation_return_period, price_blacklist_names );
 }
 
 void resource_credits::count_resources(
@@ -678,13 +707,14 @@ void resource_credits::count_resources(
   count_resources_result& result,
   const fc::time_point_sec now,
   bool price_custom_data_by_length,
-  uint32_t delegation_return_period
+  uint32_t delegation_return_period,
+  bool price_blacklist_names
   )
 {
   static const state_object_size_info size_info;
   static const operation_exec_info exec_info;
   const int64_t tx_size = int64_t( size );
-  count_operation_visitor vtor( size_info, exec_info, now, price_custom_data_by_length, delegation_return_period );
+  count_operation_visitor vtor( size_info, exec_info, now, price_custom_data_by_length, delegation_return_period, price_blacklist_names );
 
   for( const operation& op : tx.operations )
   {

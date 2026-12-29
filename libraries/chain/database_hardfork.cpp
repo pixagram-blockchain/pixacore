@@ -122,6 +122,9 @@ void database::init_hardforks()
   FC_ASSERT( HIVE_HARDFORK_1_31 == 31, "Invalid hardfork configuration" );
   _hardfork_versions.times[ HIVE_HARDFORK_1_31 ] = fc::time_point_sec( HIVE_HARDFORK_1_31_TIME );
   _hardfork_versions.versions[ HIVE_HARDFORK_1_31 ] = HIVE_HARDFORK_1_31_VERSION;
+  FC_ASSERT( HIVE_HARDFORK_1_32 == 32, "Invalid hardfork configuration" );
+  _hardfork_versions.times[ HIVE_HARDFORK_1_32 ] = fc::time_point_sec( HIVE_HARDFORK_1_32_TIME );
+  _hardfork_versions.versions[ HIVE_HARDFORK_1_32 ] = HIVE_HARDFORK_1_32_VERSION;
 }
 
 void database::process_hardforks()
@@ -658,6 +661,22 @@ void database::apply_hardfork( uint32_t hardfork )
       } );
       ilog( "HF31: author reward curve capped_quadratic, ceiling ${c} rshares, recent_claims ${r}",
         ( "c", post_rf.get_author_reward_ceiling() )( "r", post_rf.get_recent_claims() ) );
+    }
+    break;
+    case HIVE_HARDFORK_1_32:
+    {
+      // New limits of the debt ratio for PXS paid to authors, payments of proposals and creation of PXS.
+      modify( get_dynamic_global_properties(), [&]( dynamic_global_property_object& gpo )
+      {
+        gpo.set_pxs_start_percent( PIXA_PXS_START_PERCENT_HF32 );
+        gpo.set_pxs_stop_percent( PIXA_PXS_STOP_PERCENT_HF32 );
+      } );
+      // Conversions of PXS to PIXA that still wait were requested without a limit, so none of them is paid: process_conversions()
+      // gives the PXS back at the end of the 3.5 days. Not now, because the lists of the witnesses are empty at this moment, and
+      // an account they are about to restrict could move the PXS away before the lists are in a block.
+      // Collateralized ones are not affected: their PXS were created long ago and the collateral covers them.
+      // The lists of the witnesses start empty. The witnesses that count are read now, for lists published in the next block.
+      update_blacklist_witnesses();
     }
     break;
     default:

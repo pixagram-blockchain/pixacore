@@ -16,6 +16,8 @@
 #include <hive/chain/detail/state/reward_fund_object.hpp>
 #include <hive/chain/detail/state/recurrent_transfer_object.hpp>
 #include <hive/chain/detail/state/nft_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
+#include <hive/chain/detail/state/conversion_power_object.hpp>
 #include <hive/chain/detail/state/dhf_objects.hpp>
 #include <hive/chain/detail/state/dhf_objects_multiindex.hpp>
 #include <hive/chain/detail/state/transaction_object.hpp>
@@ -108,7 +110,10 @@ api_convert_request_object::api_convert_request_object( const convert_request_ob
   requestid( o.get_request_id() ),
   amount( o.get_convert_amount().to_asset() ),
   conversion_date( o.get_conversion_date() )
-{}
+{
+  if( o.get_max_payout().amount.value > 0 )
+    max_payout = o.get_max_payout().to_asset();
+}
 
 // api_collateralized_convert_request_object constructors
 
@@ -275,6 +280,22 @@ api_account_object::api_account_object( const account_object& a, const database&
     delayed_votes = vector< delayed_votes_data >{ a.delayed_votes.begin(), a.delayed_votes.end() };
 
   post_voting_power = a.get_effective_vesting_shares().to_asset();
+
+  conversion_power_limit = db.get_conversion_power_limit( a ).to_asset();
+  conversion_power_used = db.get_used_conversion_power( a ).to_asset();
+  const auto* power = db.find_conversion_power( a );
+  if( power != nullptr )
+  {
+    const uint32_t today = conversion_power_object::day_of( db.head_block_time() );
+    for( uint32_t day = conversion_power_object::oldest_day( today ); day <= today; ++day )
+    {
+      const auto used = power->get_used_on( day, today );
+      if( used.amount.value > 0 )
+        conversion_power_returns.push_back( { conversion_power_object::return_time( day ), used.to_asset() } );
+    }
+  }
+  transfer_restricted = db.is_restricted( a, blacklist_type::transfer );
+  vote_restricted = db.is_restricted( a, blacklist_type::vote );
 }
 
 
@@ -343,7 +364,9 @@ api_witness_object::api_witness_object( const witness_object& w, const database&
   running_version( w.running_version ),
   hardfork_version_vote( w.hardfork_version_vote ),
   hardfork_time_vote( w.hardfork_time_vote ),
-  available_witness_account_subsidies( w.available_witness_account_subsidies )
+  available_witness_account_subsidies( w.available_witness_account_subsidies ),
+  transfer_blacklist_size( w.transfer_blacklist_size ),
+  vote_blacklist_size( w.vote_blacklist_size )
 {}
 
 // api_witness_schedule_object constructor

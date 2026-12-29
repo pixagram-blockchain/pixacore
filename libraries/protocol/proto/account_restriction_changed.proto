@@ -1,0 +1,17 @@
+syntax = "proto2";
+
+package hive.protocol.buffers;
+
+/* Related to witness_set_properties_operation (transfer_blacklist and vote_blacklist properties).
+ * Generated when a restriction of an account by the witnesses starts and when it ends.
+ */
+message account_restriction_changed {
+  // @param {string} account - Account that is (or no longer is) restricted.
+  required string account = 1;
+
+  // @param {string} blacklist - "transfer" (no value leaves the account) or "vote" (account can't vote).
+  required string blacklist = 2;
+
+  // @param {boolean} restricted - true when the restriction starts, false when it ends.
+  required bool   restricted = 3;
+}

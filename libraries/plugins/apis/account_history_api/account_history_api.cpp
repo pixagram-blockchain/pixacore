@@ -113,6 +113,7 @@ struct operation_filtering_visitor
   (producer_missed_operation)(proposal_fee_operation)(collateralized_convert_immediate_conversion_operation)
   (escrow_approved_operation)(escrow_rejected_operation)(proxy_cleared_operation)(declined_voting_rights_operation)
   (nft_sold_operation)(nft_royalty_operation)
+  (convert_request_returned_operation)(account_restriction_changed_operation)
   )
 
 private:
@@ -249,7 +250,8 @@ struct virtual_operation_filtering_visitor
   (fill_recurrent_transfer_operation)(failed_recurrent_transfer_operation)(limit_order_cancelled_operation)
   (producer_missed_operation)(proposal_fee_operation)(collateralized_convert_immediate_conversion_operation)
   (escrow_approved_operation)(escrow_rejected_operation)(proxy_cleared_operation)(declined_voting_rights_operation)
-  (nft_sold_operation)(nft_royalty_operation) )
+  (nft_sold_operation)(nft_royalty_operation)
+  (convert_request_returned_operation)(account_restriction_changed_operation) )
 
 private:
   uint64_t _filter = 0;

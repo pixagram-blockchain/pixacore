@@ -69,7 +69,7 @@ using namespace hive::protocol::testnet_blockchain_configuration;
 
 #ifdef IS_TEST_NET
 
-#define HIVE_BLOCKCHAIN_VERSION             ( version(1, 31, 1) )
+#define HIVE_BLOCKCHAIN_VERSION             ( version(1, 32, 1) )
 
 #define OLD_CHAIN_ID                          (fc::sha256::hash("testnet"))
 #define HIVE_CHAIN_ID                         (fc::sha256::hash("testnet"))
@@ -134,12 +134,12 @@ using namespace hive::protocol::testnet_blockchain_configuration;
 
 #ifdef USE_ALTERNATE_CHAIN_ID
   /// Mirrornet
-  #define HIVE_BLOCKCHAIN_VERSION               ( version(1, 31, 1) )
+  #define HIVE_BLOCKCHAIN_VERSION               ( version(1, 32, 1) )
   #define OLD_CHAIN_ID                          fc::sha256()
   #define HIVE_CHAIN_ID                         fc::sha256("4200000000000000000000000000000000000000000000000000000000000000")
 #else
   /// Hive mainnet
-  #define HIVE_BLOCKCHAIN_VERSION               ( version(1, 31, 1) )
+  #define HIVE_BLOCKCHAIN_VERSION               ( version(1, 32, 1) )
   #define OLD_CHAIN_ID                          fc::sha256()
   #define HIVE_CHAIN_ID                         fc::sha256("706978616772616d000000000000000000000000000000000000000000000000")
 #endif
@@ -270,6 +270,38 @@ using namespace hive::protocol::testnet_blockchain_configuration;
 #define PIXA_HF31_VOTING_MANA_REGENERATION_SECONDS (576000)       // 6 days 16 hours = 15% a day
 #define PIXA_HF31_VOTE_POWER_RATE                  (5)            // 86400 / ( 5 * 576000 ) = 3% per full vote
 #define PIXA_HF31_DELEGATION_RETURN_PERIOD         (7*24*60*60)   // 7 days, never shorter than the refill time
+
+/**
+ * Pixagram HF32: limits of conversions between PXS and PIXA (chain/database_conversion_power.cpp).
+ *
+ * In any seven days in a row an account converts at most PIXA_HF32_CONVERSION_POWER_PERCENT of the value of
+ * its PXP into PXS. Converting PXS to PIXA uses the same weekly power PIXA_HF32_CONVERSION_OUT_COST times as
+ * fast, so at most 5% can leave PXS that way. The power that was used is kept in PIXA, one bucket per day:
+ * what was used on one day comes back when that day is PIXA_HF32_CONVERSION_POWER_DAYS days old, that is,
+ * after seven to eight days.
+ */
+#define PIXA_HF32_CONVERSION_POWER_PERCENT    (10 * HIVE_1_PERCENT)
+#define PIXA_HF32_CONVERSION_OUT_COST         (2)
+#define PIXA_HF32_CONVERSION_POWER_DAYS       (8)
+#define PIXA_HF32_CONVERSION_POWER_BUCKET_SECONDS (60*60*24)
+#define PIXA_HF32_CONVERSION_POWER_CLEANUP_LIMIT (100) // outdated records removed from state per block
+
+/**
+ * Pixagram HF32: blacklists of the witnesses (chain/database_blacklist.cpp).
+ *
+ * Every witness can name accounts on two blacklists of its own. An account is restricted while
+ * PIXA_HF32_BLACKLIST_REQUIRED_WITNESSES of the PIXA_HF32_BLACKLIST_COUNTING_WITNESSES counting witnesses
+ * name it on the same blacklist. The counting witnesses are the ones with the most votes that have an
+ * active signing key and votes of at least PIXA_HF32_BLACKLIST_MIN_VOTES_PERCENT of all PXP; they are read
+ * once per round. When a restriction loses its majority only because the counting witnesses changed, it
+ * lasts for another PIXA_HF32_BLACKLIST_GRACE_PERIOD, so an account can't free itself by voting a witness out.
+ */
+#define PIXA_HF32_BLACKLIST_COUNTING_WITNESSES  (21)
+#define PIXA_HF32_BLACKLIST_REQUIRED_WITNESSES  (17)
+#define PIXA_HF32_BLACKLIST_MIN_VOTES_PERCENT   (1 * HIVE_1_PERCENT)
+#define PIXA_HF32_BLACKLIST_GRACE_PERIOD        (fc::days(7))
+#define PIXA_HF32_BLACKLIST_MAX_NAMES_PER_OP    (400)  // added and removed names together, for each blacklist
+#define PIXA_HF32_BLACKLIST_MAX_NAMES           (5000) // names one witness can hold on each blacklist
 
 /**
  * Pixagram HF31: the author reward curve, curve_id::capped_quadratic (chain/util/reward.cpp,
@@ -470,6 +502,8 @@ using namespace hive::protocol::testnet_blockchain_configuration;
 #define HIVE_PXS_STOP_PERCENT_HF20            (10*HIVE_1_PERCENT) // Stop printing PXS at 10% Market Cap
 #define HIVE_PXS_START_PERCENT_HF26           (20*HIVE_1_PERCENT) // Start reducing printing of PXS at 20% Market Cap
 #define HIVE_PXS_STOP_PERCENT_HF26            (20*HIVE_1_PERCENT) // Stop printing PXS at 20% Market Cap
+#define PIXA_PXS_START_PERCENT_HF32           (10*HIVE_1_PERCENT) // Start reducing printing of PXS (and DPF payments) at 10% Market Cap
+#define PIXA_PXS_STOP_PERCENT_HF32            (15*HIVE_1_PERCENT) // Stop printing PXS (and DPF payments) at 15% Market Cap
 #define HIVE_PXS_HARD_LIMIT_PRE_HF26          (10*HIVE_1_PERCENT) // Artificial PXS price kicks in at 10% Market Cap
 #define HIVE_PXS_HARD_LIMIT                   (30*HIVE_1_PERCENT) // Artificial PXS price kicks in at 30% Market Cap
 

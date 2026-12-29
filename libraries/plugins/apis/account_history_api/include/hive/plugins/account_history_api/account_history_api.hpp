@@ -202,6 +202,8 @@ enum class get_account_history_op_filter_high : uint64_t
   declined_voting_rights_operation                      = 0x00000000'10000000ull,
   nft_sold_operation                                    = 0x00000000'20000000ull,
   nft_royalty_operation                                 = 0x00000000'40000000ull,
+  convert_request_returned_operation                    = 0x00000000'80000000ull,
+  account_restriction_changed_operation                 = 0x00000001'00000000ull,
   // Add new operations here or reuse the set_reset_account_operation value in operation_filter_low
 };
 
@@ -253,6 +255,8 @@ enum enum_vops_filter : uint64_t
   declined_voting_rights_operation              = 0x0400'00000000ull,
   nft_sold_operation                            = 0x0800'00000000ull,
   nft_royalty_operation                         = 0x1000'00000000ull,
+  convert_request_returned_operation            = 0x2000'00000000ull,
+  account_restriction_changed_operation         = 0x4000'00000000ull,
 };
 
 /** Allows to specify range of blocks to retrieve virtual operations for.

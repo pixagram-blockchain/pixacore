@@ -9,6 +9,7 @@
 
 using namespace hive::protocol;
 using boost::container::flat_map;
+using boost::container::flat_set;
 using std::string;
 using std::vector;
 
@@ -26,6 +27,12 @@ struct witness_properties
   fc::optional< public_key_type >     new_signing_key;
   fc::optional< price >               pxs_exchange_rate;
   fc::optional< std::string >         url;
+
+  // Names for the blacklists of the witness (HF32)
+  fc::optional< flat_set< account_name_type > > transfer_blacklist_add;
+  fc::optional< flat_set< account_name_type > > transfer_blacklist_remove;
+  fc::optional< flat_set< account_name_type > > vote_blacklist_add;
+  fc::optional< flat_set< account_name_type > > vote_blacklist_remove;
 };
 
 FC_REFLECT( witness_properties,
@@ -39,6 +46,10 @@ FC_REFLECT( witness_properties,
   (new_signing_key)
   (pxs_exchange_rate)
   (url)
+  (transfer_blacklist_add)
+  (transfer_blacklist_remove)
+  (vote_blacklist_add)
+  (vote_blacklist_remove)
   );
 
 class serialize_member_visitor

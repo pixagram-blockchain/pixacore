@@ -72,7 +72,8 @@ class resource_credits
       count_resources_result& result,
       const fc::time_point_sec now,
       bool price_custom_data_by_length = false,
-      uint32_t delegation_return_period = HIVE_DELEGATION_RETURN_PERIOD_HF20 );
+      uint32_t delegation_return_period = HIVE_DELEGATION_RETURN_PERIOD_HF20,
+      bool price_blacklist_names = false );
 
     // scans single nonstandard operation for used extra resources (implemented for rc_custom_operation)
     template< typename OpType >

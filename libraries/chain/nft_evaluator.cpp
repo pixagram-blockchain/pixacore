@@ -5,6 +5,7 @@
 #include <hive/chain/database.hpp>
 #include <hive/chain/database_virtual_operations.hpp>
 #include <hive/chain/detail/state/nft_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
 #include <hive/chain/detail/state/comment_object_multiindex.hpp>
 #include <hive/chain/evaluator_registry.hpp>
@@ -207,6 +208,8 @@ struct nft_action_visitor
       "${subject} already owns edition ${e} of ${a}/${p}.", ( "e", a.edition )( "a", a.author )( "p", a.permlink ) );
 
     const account_object& seller = _db.get_account( copy->get_owner() );
+    HIVE_CHAIN_PERMISSION_ASSERT( !_db.is_restricted( seller, blacklist_type::transfer ) && "nft_buy_restricted_seller", seller.get_name(),
+      "${subject} can't sell: the account is on the transfer blacklist of the witnesses." );
     const account_object& creator = _db.get_account( nft.get_creator() );
     const asset price = a.price;
 
@@ -289,6 +292,8 @@ private:
       "A reserve that is not empty has a copy without an object." );
 
     const account_object& creator = _db.get_account( nft.get_creator() );
+    HIVE_CHAIN_PERMISSION_ASSERT( !_db.is_restricted( creator, blacklist_type::transfer ) && "nft_buy_reserve_restricted_seller", creator.get_name(),
+      "${subject} can't sell from the reserve: the account is on the transfer blacklist of the witnesses." );
     const asset price = a.price;
 
     temp_balance payment( price.symbol );

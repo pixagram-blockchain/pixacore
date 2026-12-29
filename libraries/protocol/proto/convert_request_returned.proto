@@ -1,0 +1,22 @@
+syntax = "proto2";
+
+import "asset.proto";
+
+package hive.protocol.buffers;
+
+/* Related to convert_operation.
+ * Generated when PXS that waited in a conversion request come back to their owner without being converted:
+ * at the conversion date of a request made before hardfork 32, when the owner is on the transfer blacklist at
+ * the moment of the conversion, or when a part of the PXS was enough to pay all PIXA that were measured at the
+ * request.
+ */
+message convert_request_returned {
+  // @param {string} owner - User that requested conversion (receiver of amount).
+  required string owner = 1;
+
+  // @param {number} requestid - id of the request.
+  required uint32 requestid = 2;
+
+  // @param {asset} amount - (PXS) part of the request that was not converted.
+  required asset  amount = 3;
+}

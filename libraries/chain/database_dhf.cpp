@@ -2,6 +2,7 @@
 #include <hive/chain/detail/state/recurrent_transfer_object_multiindex.hpp>
 #include <hive/chain/detail/state/decline_voting_rights_request_object_multiindex.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
 
 #include <hive/chain/database_virtual_operations.hpp>
 #include <hive/chain/util/dhf_helper.hpp>
@@ -72,8 +73,8 @@ void database::process_recurrent_transfers()
     if( current_recurrent_transfer.pair_id )
       _extensions.emplace( recurrent_transfer_pair_id{ current_recurrent_transfer.pair_id } );
 
-    // If we have enough money, we proceed with the transfer
-    if (available >= current_recurrent_transfer.amount)
+    // If we have enough money, we proceed with the transfer (unless the witnesses blocked the sender)
+    if (available >= current_recurrent_transfer.amount && !is_restricted(from_account, blacklist_type::transfer))
     {
       temp_balance transfer( current_recurrent_transfer.amount.symbol );
       adjust_balance( from_account, transfer, -current_recurrent_transfer.amount );

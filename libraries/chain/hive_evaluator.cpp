@@ -8,6 +8,7 @@
 #include <hive/chain/database_virtual_operations.hpp>
 #include <hive/chain/custom_operation_interpreter.hpp>
 #include <hive/chain/detail/state/account_object_multiindex.hpp>
+#include <hive/chain/detail/state/blacklist_objects.hpp>
 #include <hive/chain/detail/state/global_property_object_multiindex.hpp>
 #include <hive/chain/detail/state/block_summary_object.hpp>
 #include <hive/chain/detail/state/witness_objects_multiindex.hpp>
@@ -148,6 +149,37 @@ struct witness_properties_change_flags
   uint32_t url_changed                    : 1;
 };
 
+namespace
+{
+  /// Reads names from a property of witness_set_properties_operation (packed flat_set of account names).
+  flat_set< account_name_type > get_blacklist_names( const witness_set_properties_operation& o, const char* property, size_t& count )
+  {
+    flat_set< account_name_type > names;
+    auto itr = o.props.find( property );
+    if( itr == o.props.end() )
+      return names;
+
+    // the number of names is checked before they are read, because inserting many of them is expensive
+    fc::unsigned_int size;
+    fc::raw::unpack_from_vector( itr->second, size );
+    count += size.value;
+    HIVE_CHAIN_LIMIT_ASSERT( count <= PIXA_HF32_BLACKLIST_MAX_NAMES_PER_OP && "blacklist_names_per_operation", count,
+      "One operation can add and remove at most ${max} names on a blacklist, not ${subject}.", ( "max", PIXA_HF32_BLACKLIST_MAX_NAMES_PER_OP ) );
+    fc::raw::unpack_from_vector( itr->second, names );
+    return names;
+  }
+
+  void update_blacklist( database& db, const witness_set_properties_operation& o, const witness_object& witness, blacklist_type blacklist,
+    const char* add_property, const char* remove_property )
+  {
+    size_t count = 0;
+    const auto names_to_add = get_blacklist_names( o, add_property, count );
+    const auto names_to_remove = get_blacklist_names( o, remove_property, count );
+    if( count > 0 )
+      db.update_witness_blacklist( witness, blacklist, names_to_add, names_to_remove );
+  }
+}
+
 void witness_set_properties_evaluator::do_apply( const witness_set_properties_operation& o )
 {
   if( _db.has_hardfork( HIVE_HARDFORK_1_30 ) )
@@ -238,6 +270,14 @@ void witness_set_properties_evaluator::do_apply( const witness_set_properties_op
   flags.url_changed = itr != o.props.end();
   if( flags.url_changed )
     fc::raw::unpack_from_vector< std::string >( itr->second, url );
+
+  // HF32: names for the two blacklists of the witness. Before the hardfork these properties are ignored like any other
+  // unknown one, whatever they contain, so they must not be checked in witness_set_properties_operation::validate().
+  if( _db.has_hardfork( HIVE_HARDFORK_1_32_BLACKLISTS ) )
+  {
+    update_blacklist( _db, o, witness, blacklist_type::transfer, "transfer_blacklist_add", "transfer_blacklist_remove" );
+    update_blacklist( _db, o, witness, blacklist_type::vote, "vote_blacklist_add", "vote_blacklist_remove" );
+  }
 
   _db.modify( witness, [&]( witness_object& w )
   {
