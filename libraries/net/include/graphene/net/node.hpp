@@ -275,6 +275,7 @@ namespace graphene { namespace net {
          *  @return a list of peers that are currently connected.
          */
         std::vector<peer_status> get_connected_peers() const;
+        std::vector<fc::ip::endpoint> get_connected_peer_endpoints() const;
 
         /** return the number of peers we're actively connected to */
         virtual uint32_t get_connection_count() const;
@@ -285,6 +286,8 @@ namespace graphene { namespace net {
          */
         virtual void broadcast(const std::shared_ptr<full_block_type>& full_block);
         virtual void broadcast(const std::shared_ptr<hive::chain::full_transaction_type>& full_transaction);
+        virtual void broadcast(const std::shared_ptr<hive::chain::full_transaction_type>& full_transaction,
+          const fc::ip::endpoint& primary_peer);
 
         /**
          *  Node starts the process of fetching all items after item_id of the

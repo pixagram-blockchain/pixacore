@@ -40,6 +40,8 @@ void block_flow_control::set_auto_report( const std::string& _option_type, const
     auto_report_type = report_type::REGULAR;
   else if( _option_type == "FULL" )
     auto_report_type = report_type::FULL;
+  else if( _option_type == "FULL_BLOCK" )
+    auto_report_type = report_type::FULL_BLOCK;
   else
     FC_THROW_EXCEPTION( fc::parse_error_exception, "Unknown block stats report type" );
 
@@ -108,12 +110,19 @@ void block_flow_control::on_failure( const fc::exception& e ) const
   except = e.dynamic_copy_exception();
 }
 
+bool block_flow_control::full_block_notification_enabled()
+{
+  return auto_report_type == report_type::FULL_BLOCK &&
+    ( auto_report_output == report_output::NOTIFY || auto_report_output == report_output::BOTH );
+}
+
 void block_flow_control::on_worker_done( appbase::application& app ) const
 {
   if( auto_report_type == report_type::NONE )
     return;
 
-  fc::variant_object report = get_report( auto_report_type );
+  fc::variant_object report = get_report( auto_report_type == report_type::FULL_BLOCK ?
+    report_type::FULL : auto_report_type );
   switch( auto_report_output )
   {
   case report_output::BOTH:
@@ -146,6 +155,34 @@ void block_flow_control::on_worker_done( appbase::application& app ) const
     }
     break;
   };
+}
+
+fc::variant_object block_flow_control::get_full_block_report() const
+{
+  if( full_block == nullptr )
+    return fc::variant_object();
+
+  const auto& block = full_block->get_block();
+  const auto& full_transactions = full_block->get_full_transactions();
+  std::vector<protocol::transaction_id_type> transaction_ids;
+  transaction_ids.reserve( full_transactions.size() );
+  for( const auto& transaction : full_transactions )
+    transaction_ids.push_back( transaction->get_transaction_id() );
+
+  fc::variant_object_builder report;
+  report
+    ( "previous", block.previous )
+    ( "timestamp", block.timestamp )
+    ( "witness", block.witness )
+    ( "transaction_merkle_root", block.transaction_merkle_root )
+    ( "extensions", block.extensions )
+    ( "witness_signature", block.witness_signature )
+    ( "transactions", block.transactions )
+    ( "block_id", full_block->get_block_id() )
+    ( "transaction_ids", transaction_ids )
+    ( "num", full_block->get_block_num() )
+    ( "type", buffer_type() );
+  return report.get();
 }
 
 fc::variant_object block_flow_control::get_report( report_type rt ) const
